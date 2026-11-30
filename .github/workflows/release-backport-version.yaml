@@ -19,6 +19,10 @@ on:
         description: Space or comma separated Central deployment ids (publish and drop only)
         type: string
         required: false
+      release-ref:
+        description: citrusleaf/release ref holding the build scripts
+        type: string
+        default: legacy-ci-backport
 
 jobs:
   build:
@@ -35,7 +39,7 @@ jobs:
           token: ${{ secrets.CLIENT_BOT_PAT }}
           path: release
           fetch-depth: 0
-          ref: legacy-ci-backport
+          ref: ${{ inputs.release-ref }}
 
       - name: Checkout client
         uses: actions/checkout@v4
