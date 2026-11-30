@@ -7,10 +7,11 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: Build and stage a new release, or publish or drop staged deployments
+        description: Build and stage a new release, build only, or publish or drop staged deployments
         type: choice
         options:
           - stage
+          - build
           - publish
           - drop
         default: stage
@@ -21,7 +22,7 @@ on:
 
 jobs:
   build:
-    if: inputs.action == 'stage'
+    if: inputs.action == 'stage' || inputs.action == 'build'
     runs-on: ${{ vars.BUILD_CONTAINER_DISTRO_VERSION }}
     outputs:
       java-version: ${{ steps.get-java-version.outputs.java-version }}
@@ -109,6 +110,13 @@ jobs:
         run: |
             ./build_all ${{ steps.get-release-version.outputs.release-version }}
 
+      - name: Upload signed artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: aerospike-client-java-${{ steps.get-release-version.outputs.release-version }}
+          path: ~/releases/client/java/${{ steps.get-release-version.outputs.release-version }}
+          if-no-files-found: error
+
       - name: Release all mavent artifacts
         working-directory: release/client-java
         env:
@@ -125,6 +133,7 @@ jobs:
             ls -laR .
 
       - name: Stage artifacts on maven central
+        if: inputs.action == 'stage'
         working-directory: release/client-java
         id: stage-release
         shell: bash
@@ -159,6 +168,7 @@ jobs:
 
       # Validation check loop
       - name: Check validation
+        if: inputs.action == 'stage'
         working-directory: release/client-java
         shell: bash
         run: |
@@ -201,6 +211,7 @@ jobs:
 
       # Peculating up the maven central release id
       - name: Maven Central release id
+        if: inputs.action == 'stage'
         working-directory: release/client-java
         id: get-maven-central-release-id
         shell: bash
@@ -208,7 +219,7 @@ jobs:
           echo "maven-central-release-id=${{ steps.stage-release.outputs.stage-release-ids }}" >> $GITHUB_OUTPUT
 
   deployment:
-    if: inputs.action != 'stage'
+    if: inputs.action == 'publish' || inputs.action == 'drop'
     runs-on: ${{ vars.BUILD_CONTAINER_DISTRO_VERSION }}
     env:
       ACTION: ${{ inputs.action }}
