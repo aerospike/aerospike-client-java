@@ -321,6 +321,13 @@ public abstract class SyncCommand extends Command {
 		// Write commands will override this method.
 	}
 
+	/**
+	 * Set System.nanoTime() deadline that bounds response reads. Zero means no deadline.
+	 */
+	protected final void setDeadline(long deadline) {
+		this.deadline = deadline;
+	}
+
 	public void resetDeadline(long startTime) {
 		long elapsed = System.nanoTime() - startTime;
 		deadline += elapsed;

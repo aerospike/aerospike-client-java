@@ -202,7 +202,7 @@ public class TestReadDeadline extends TestSync {
 	 * one byte at a time. Info and admin frames are always forwarded at full speed so cluster
 	 * tending is unaffected.
 	 */
-	private static final class SlowProxy implements Runnable {
+	static final class SlowProxy implements Runnable {
 		private static final int MSG_TYPE = 3;
 		private static final int MSG_TYPE_COMPRESSED = 4;
 
