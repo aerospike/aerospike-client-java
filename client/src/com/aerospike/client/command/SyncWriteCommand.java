@@ -68,7 +68,7 @@ public abstract class SyncWriteCommand extends SyncCommand {
 	}
 
 	protected int parseHeader(Node node, Connection conn) throws IOException {
-		RecordParser rp = new RecordParser(conn, dataBuffer);
+		RecordParser rp = new RecordParser(conn, dataBuffer, deadline, socketTimeout);
 		rp.parseFields(policy.txn, key, true);
 		if (node.areMetricsEnabled()) {
 			node.addBytesIn(namespace, rp.bytesIn);

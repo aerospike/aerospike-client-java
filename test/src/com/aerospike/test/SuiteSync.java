@@ -57,6 +57,7 @@ import com.aerospike.test.sync.basic.TestOperateMap;
 import com.aerospike.test.sync.basic.TestOperateString;
 import com.aerospike.test.sync.basic.TestPutGet;
 import com.aerospike.test.sync.basic.TestQueryRoles;
+import com.aerospike.test.sync.basic.TestReadDeadline;
 import com.aerospike.test.sync.basic.TestReplace;
 import com.aerospike.test.sync.basic.TestScan;
 import com.aerospike.test.sync.basic.TestServerInfo;
@@ -128,6 +129,7 @@ import com.aerospike.client.AerospikeClientIndexTypeTest;
 	TestOperateString.class,
 	TestPutGet.class,
 	TestQueryRoles.class,
+	TestReadDeadline.class,
 	TestReplace.class,
 	TestScan.class,
 	TestServerInfo.class,
