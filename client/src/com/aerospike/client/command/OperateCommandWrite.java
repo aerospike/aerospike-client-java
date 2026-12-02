@@ -42,7 +42,7 @@ public final class OperateCommandWrite extends SyncWriteCommand {
 
 	@Override
 	protected void parseResult(Node node, Connection conn) throws IOException {
-		RecordParser rp = new RecordParser(conn, dataBuffer);
+		RecordParser rp = new RecordParser(conn, dataBuffer, deadline, socketTimeout);
 		rp.parseFields(policy.txn, key, true);
 
 		if (node.areMetricsEnabled()) {
