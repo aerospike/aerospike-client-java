@@ -20,9 +20,11 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.lang.reflect.Field;
 import java.net.BindException;
 import java.net.InetAddress;
@@ -524,8 +526,9 @@ public class StaggeredConnectTest {
 				"-dname", "CN=" + TLS_NAME, "-ext", "SAN=dns:" + TLS_NAME, "-validity", "2", "-storetype", "PKCS12",
 				"-keystore", store.getPath(), "-storepass", "password", "-keypass", "password")
 				.redirectErrorStream(true).start();
-			String output = new String(process.getInputStream().readAllBytes());
-			assertEquals(output, 0, process.waitFor());
+			ByteArrayOutputStream output = new ByteArrayOutputStream();
+			transfer(process.getInputStream(), output);
+			assertEquals(output.toString(), 0, process.waitFor());
 
 			KeyStore keyStore = KeyStore.getInstance("PKCS12");
 
@@ -568,6 +571,15 @@ public class StaggeredConnectTest {
 		policy.tendInterval = tendInterval;
 		client = new AerospikeClient(policy, new Host("127.0.0.1", seed.port()));
 		return client.getCluster();
+	}
+
+	private static void transfer(InputStream in, OutputStream out) throws IOException {
+		byte[] buffer = new byte[8192];
+		int count;
+
+		while ((count = in.read(buffer)) >= 0) {
+			out.write(buffer, 0, count);
+		}
 	}
 
 	private static long validate(NodeValidator nv, Cluster cluster, Host host) throws Throwable {
@@ -722,7 +734,7 @@ public class StaggeredConnectTest {
 
 		private static void copy(Socket from, Socket to) {
 			try {
-				from.getInputStream().transferTo(to.getOutputStream());
+				transfer(from.getInputStream(), to.getOutputStream());
 			}
 			catch (IOException ioe) {
 			}
