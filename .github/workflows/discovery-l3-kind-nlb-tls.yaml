@@ -22,7 +22,10 @@ on:
 jobs:
   l3-kind:
     name: L3 kind (nlb-tls)
-    uses: aerospike/aerospike-client-conformance/.github/workflows/l3-kind.yaml@38624d33fb1ff76eff331c4a98fda9ffb4f2ed39 # main
+    permissions:
+      contents: read
+      id-token: write
+    uses: aerospike/aerospike-client-conformance/.github/workflows/l3-kind.yaml@82fcfacb4083007d8a6fcad49e8ec39bb62681d2 # main
     with:
       client-repository: ${{ github.repository }}
       commit: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -31,6 +34,6 @@ jobs:
       ako-version: 4.8.0-dev1
       ako-helm-repo: https://aerospike.github.io/aerospike-kubernetes-operator
       cluster-chart-version: 4.7.0
-      conformance-ref: 38624d33fb1ff76eff331c4a98fda9ffb4f2ed39
+      conformance-ref: 82fcfacb4083007d8a6fcad49e8ec39bb62681d2
     secrets:
       FEATURES_CONF: ${{ secrets.FEATURES_CONF }}
