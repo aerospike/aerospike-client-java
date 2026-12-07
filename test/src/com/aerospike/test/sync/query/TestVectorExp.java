@@ -19,7 +19,6 @@ package com.aerospike.test.sync.query;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -32,12 +31,10 @@ import org.junit.Assume;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
-import com.aerospike.client.AerospikeException;
 import com.aerospike.client.Bin;
 import com.aerospike.client.Key;
 import com.aerospike.client.Operation;
 import com.aerospike.client.Record;
-import com.aerospike.client.ResultCode;
 import com.aerospike.client.Value;
 import com.aerospike.client.exp.Exp;
 import com.aerospike.client.exp.ExpOperation;
@@ -228,20 +225,24 @@ public class TestVectorExp extends TestSync {
 		try {
 			int k = size + uncomparable.length;
 
-			// Without eval-no-fail, Top-K abandons when a distance can't be ranked.
-			try {
-				distances(ExpReadFlags.DEFAULT, k);
-				fail("Expected OP_NOT_APPLICABLE for Top-K with uncomparable records");
-			}
-			catch (AerospikeException ae) {
-				assertEquals(ResultCode.OP_NOT_APPLICABLE, ae.getResultCode());
+			// Default flags (PRD R19): leave uncomputable order-key records out
+			// with no error, rather than failing the Top-K query.
+			List<Object> dropped = distances(ExpReadFlags.DEFAULT, k);
+			assertEquals(size, dropped.size());
+
+			double previous = Double.NEGATIVE_INFINITY;
+
+			for (int i = 0; i < size; i++) {
+				double dist = (Double)dropped.get(i);
+				assertTrue("Comparable distances must remain ascending", dist >= previous);
+				previous = dist;
 			}
 
 			// With eval-no-fail, unknown distances become nils and sort last.
 			List<Object> ranked = distances(ExpReadFlags.EVAL_NO_FAIL, k);
 			assertEquals(k, ranked.size());
 
-			double previous = Double.NEGATIVE_INFINITY;
+			previous = Double.NEGATIVE_INFINITY;
 
 			for (int i = 0; i < size; i++) {
 				double dist = (Double)ranked.get(i);
