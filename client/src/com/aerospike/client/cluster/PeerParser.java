@@ -166,9 +166,9 @@ public final class PeerParser {
 			try {
 				hosts.add(parseHost());
 			}
-			catch (AerospikeException.TranslationMiss tm) {
+			catch (AerospikeException.TranslationMiss | Cluster.TranslatorFailure e) {
 				if (Log.warnEnabled()) {
-					Log.warn(tm.getMessage());
+					Log.warn(e.getMessage());
 				}
 			}
 

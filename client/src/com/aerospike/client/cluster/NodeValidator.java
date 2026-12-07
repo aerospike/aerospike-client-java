@@ -756,20 +756,20 @@ public final class NodeValidator {
 	}
 
 	/**
-	 * Translate the addresses a node advertises. A strict miss skips the address. When every address
-	 * misses, the first miss is thrown.
+	 * Translate the addresses a node advertises. A strict miss or a translator failure skips the
+	 * address. When no address is left, the first of them is thrown.
 	 */
 	private static List<Host> translateHosts(Cluster cluster, String nodeName, String tlsName, List<Host> hosts) {
 		List<Host> translated = new ArrayList<Host>(hosts.size());
-		AerospikeException.TranslationMiss miss = null;
+		AerospikeException miss = null;
 
 		for (Host host : hosts) {
 			try {
 				translated.add(cluster.translateAddress(nodeName, tlsName, host.name, host.port));
 			}
-			catch (AerospikeException.TranslationMiss tm) {
+			catch (AerospikeException.TranslationMiss | Cluster.TranslatorFailure e) {
 				if (miss == null) {
-					miss = tm;
+					miss = e;
 				}
 			}
 		}
@@ -818,7 +818,7 @@ public final class NodeValidator {
 			String nodeName = map.get("node");
 			List<Host> hosts = Host.parseServiceHosts(result);
 			Host clearHost;
-			AerospikeException.TranslationMiss miss = null;
+			AerospikeException miss = null;
 			int translated = 0;
 
 			// Find first valid non-TLS host.
@@ -854,9 +854,9 @@ public final class NodeValidator {
 						}
 					}
 				}
-				catch (AerospikeException.TranslationMiss tm) {
+				catch (AerospikeException.TranslationMiss | Cluster.TranslatorFailure e) {
 					if (miss == null) {
-						miss = tm;
+						miss = e;
 					}
 				}
 				catch (Throwable e) {
