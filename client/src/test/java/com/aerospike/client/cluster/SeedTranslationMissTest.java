@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.junit.After;
 import org.junit.Before;
@@ -37,6 +38,8 @@ import com.aerospike.client.Host;
 import com.aerospike.client.Log;
 import com.aerospike.client.ResultCode;
 import com.aerospike.client.cluster.AlternateAddressMissingTest.FakeNode;
+import com.aerospike.client.discovery.AddressTranslator;
+import com.aerospike.client.discovery.Endpoint;
 import com.aerospike.client.discovery.TranslationMissMode;
 import com.aerospike.client.policy.ClientPolicy;
 
@@ -146,6 +149,44 @@ public class SeedTranslationMissTest {
 
 		for (List<String> request : a.requests()) {
 			assertFalse(request.toString(), request.contains("service-clear-std"));
+		}
+	}
+
+	@Test
+	public void translatorFailureSkipsOnlyFailedSeedAddress() throws Exception {
+		FakeNode a = server("BB9A", null);
+		a.serviceStd = UNMAPPED + ",127.0.0.1:" + a.port();
+
+		client = new AerospikeClient(failingPolicy(), seed(a));
+
+		assertEquals(1, client.getNodes().length);
+		assertEquals("BB9A", client.getNodes()[0].getName());
+	}
+
+	@Test
+	public void translatorFailureWithNoSeedAddressLeftFailsConnect() throws Exception {
+		FakeNode a = server("BB9A", UNMAPPED);
+
+		AerospikeException e = assertThrows(AerospikeException.class,
+			() -> new AerospikeClient(failingPolicy(), seed(a)));
+
+		assertNames(e.getMessage(), FailingTranslator.class.getName(), "BB9A", UNMAPPED, "broken");
+	}
+
+	private static ClientPolicy failingPolicy() {
+		ClientPolicy policy = policy(TranslationMissMode.STRICT);
+		policy.ipMap = null;
+		policy.addressTranslator = new FailingTranslator();
+		return policy;
+	}
+
+	private static final class FailingTranslator implements AddressTranslator {
+		@Override
+		public Optional<Host> translate(Endpoint advertised) {
+			if (UNMAPPED.equals(advertised.host + ':' + advertised.port)) {
+				throw new IllegalStateException("broken");
+			}
+			return Optional.of(new Host(advertised.host, advertised.port));
 		}
 	}
 
