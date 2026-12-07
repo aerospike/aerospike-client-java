@@ -62,9 +62,8 @@ import com.aerospike.client.Log;
  * <p>
  * Queries go over UDP, with a TCP retry of a truncated answer, to {@link Builder#servers}, or to
  * the system resolvers read once when the provider is built from the configuration of the JDK DNS
- * provider ({@code com.sun.jndi.dns.DnsContextFactory}, module
- * {@code jdk.naming.dns}). All I/O of one refresh is bounded by {@link Builder#timeout}, and the
- * provider starts no thread.
+ * provider ({@code com.sun.jndi.dns.DnsContextFactory}). All I/O of one refresh is bounded by
+ * {@link Builder#timeout}, and the provider starts no thread.
  * <p>
  * The provider needs periodic refresh and runs in either
  * {@link com.aerospike.client.policy.ClientPolicy#discoveryExecutionMode}. {@link Builder#timeout}

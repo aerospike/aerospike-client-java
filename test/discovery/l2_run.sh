@@ -3,7 +3,8 @@
 # The L2 tests that assert client internals, for the l2-proxy harness in aerospike-client-conformance
 # (l2-proxy/README.md there), run by test/discovery/l5-aws.manifest as L2_RUN once per profile in a
 # container on the client network with the topology's values file as its environment. Runs the
-# profile's test classes through L2Run on the classpath L5_BUILD wrote, so it needs no network.
+# profile's test classes through L2Run on the classpath L5_BUILD wrote, so it needs no network, on
+# Corretto 8 when it is installed and on JAVA_HOME or PATH otherwise, and prints the Java version.
 #
 # The client keeps the legacy CN fallback, so the cn-only test cannot pass yet: on cn-only a run whose
 # only failure is that test accepting the CN-only certificate exits 0 and says so.
@@ -12,13 +13,15 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TEST_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-CORRETTO=/usr/lib/jvm/java-21-amazon-corretto
 CLASSPATH_FILE="$TEST_DIR/target/l5-driver.classpath"
 PKG=com.aerospike.test.discovery
 
-if [ -d "$CORRETTO" ]; then
-	JAVA_HOME="$CORRETTO"
-fi
+# Amazon Linux installs Corretto 8 under an arch suffix, with no unsuffixed link.
+for dir in /usr/lib/jvm/java-1.8.0-amazon-corretto*; do
+	if [ -d "$dir" ]; then
+		JAVA_HOME="$dir"
+	fi
+done
 
 if [ ! -f "$CLASSPATH_FILE" ]; then
 	echo "ERROR: $CLASSPATH_FILE not found; run L5_BUILD first" >&2
@@ -95,6 +98,8 @@ if [ "$(uname -m)" != x86_64 ]; then
 	skips+=",TestL2FaultInjection.f4AsyncNettyEpollSilentDropTripsCircuitBreaker"
 	skips+=",TestL2AsyncIdleReset.idleResetAbsorbedByPoolNettyEpoll"
 fi
+
+"${JAVA_HOME:+$JAVA_HOME/bin/}java" -version
 
 run() {
 	"${JAVA_HOME:+$JAVA_HOME/bin/}java" "${args[@]+"${args[@]}"}" \
