@@ -184,14 +184,20 @@ public class AddressTranslationTest {
 	}
 
 	@Test
-	public void translatorExceptionPropagates() {
+	public void translatorExceptionFailsNamingTranslator() {
 		IllegalStateException ise = new IllegalStateException("broken");
 		AddressTranslator translator = advertised -> {
 			throw ise;
 		};
 
-		assertSame(ise, assertThrows(IllegalStateException.class,
-			() -> Cluster.translate(translator, TranslationMissMode.STRICT, MISSED)));
+		for (TranslationMissMode mode : TranslationMissMode.values()) {
+			Cluster.TranslatorFailure tf = assertThrows(Cluster.TranslatorFailure.class,
+				() -> Cluster.translate(translator, mode, MISSED));
+
+			assertSame(ise, tf.getCause());
+			assertTrue(tf.getMessage(), tf.getMessage().contains(translator.getClass().getName()));
+			assertTrue(tf.getMessage(), tf.getMessage().contains("broken"));
+		}
 	}
 
 	@Test
