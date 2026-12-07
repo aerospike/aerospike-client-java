@@ -536,7 +536,8 @@ public class Cluster implements Runnable, Closeable {
 
 	/**
 	 * Translate a server advertised address. The advertised TLS name is always kept.
-	 * Throw {@link AerospikeException.TranslationMiss} on a strict miss.
+	 * Throw {@link AerospikeException.TranslationMiss} on a strict miss and {@link TranslatorFailure}
+	 * when the translator throws or returns null.
 	 */
 	final Host translateAddress(String nodeName, String tlsName, String host, int port) {
 		Endpoint.SourceList sourceList = useServicesAlternate?
@@ -560,11 +561,19 @@ public class Cluster implements Runnable, Closeable {
 	 */
 	private static Host translate(AddressTranslator translator, TranslationMissMode onMiss, Endpoint advertised,
 		Map<String,String> misses) {
-		Optional<Host> result = translator.translate(advertised);
+		Optional<Host> result;
+
+		try {
+			result = translator.translate(advertised);
+		}
+		catch (Throwable e) {
+			throw new TranslatorFailure("Address translator " + translatorName(translator) + " failed for " +
+				advertised + ": " + Util.getErrorMessage(e), e);
+		}
 
 		if (result == null) {
-			throw new AerospikeException("Address translator " + translatorName(translator) +
-				" returned null for " + advertised);
+			throw new TranslatorFailure("Address translator " + translatorName(translator) +
+				" returned null for " + advertised, null);
 		}
 
 		if (! result.isPresent() || ! isValidPort(result.get().port)) {
@@ -2094,5 +2103,16 @@ public class Cluster implements Runnable, Closeable {
 	private synchronized void notifyAsyncComplete() {
 		asyncComplete = true;
 		super.notify();
+	}
+
+	/**
+	 * The address translator threw or returned null. The address is skipped like a strict miss.
+	 */
+	static final class TranslatorFailure extends AerospikeException {
+		private static final long serialVersionUID = 1L;
+
+		TranslatorFailure(String message, Throwable e) {
+			super(message, e);
+		}
 	}
 }

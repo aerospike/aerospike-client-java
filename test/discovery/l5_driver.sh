@@ -11,12 +11,14 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TEST_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-CORRETTO=/usr/lib/jvm/java-1.8.0-amazon-corretto
 CLASSPATH_FILE="$TEST_DIR/target/l5-driver.classpath"
 
-if [ -d "$CORRETTO" ]; then
-	JAVA_HOME="$CORRETTO"
-fi
+# Amazon Linux installs Corretto 8 under an arch suffix, with no unsuffixed link.
+for dir in /usr/lib/jvm/java-1.8.0-amazon-corretto*; do
+	if [ -d "$dir" ]; then
+		JAVA_HOME="$dir"
+	fi
+done
 
 if [ ! -f "$CLASSPATH_FILE" ]; then
 	echo "ERROR: $CLASSPATH_FILE not found; run L5_BUILD first" >&2

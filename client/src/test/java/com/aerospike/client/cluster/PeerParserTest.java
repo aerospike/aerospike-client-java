@@ -29,6 +29,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 
 import org.junit.Test;
 
@@ -36,6 +37,8 @@ import com.aerospike.client.AerospikeClient;
 import com.aerospike.client.Host;
 import com.aerospike.client.TestMaps;
 import com.aerospike.client.command.Buffer;
+import com.aerospike.client.discovery.AddressTranslator;
+import com.aerospike.client.discovery.Endpoint;
 import com.aerospike.client.discovery.TranslationMissMode;
 import com.aerospike.client.policy.ClientPolicy;
 
@@ -43,12 +46,20 @@ public class PeerParserTest {
 	private static final String PEERS = "peers-clear-std\t5,3000,[[BB9A,,[10.0.0.1:3001,10.0.0.9]],[BB9C,,[10.0.0.3]],[BB9B,,[10.0.0.2]]]\n";
 
 	private static List<Peer> parse(TranslationMissMode mode) throws Exception {
+		ClientPolicy policy = policy();
+		policy.ipMap = TestMaps.of("10.0.0.1", "192.168.1.1", "10.0.0.2", "192.168.1.2");
+		policy.translationOnMiss = mode;
+		return parse(policy);
+	}
+
+	private static ClientPolicy policy() {
 		ClientPolicy policy = new ClientPolicy();
 		policy.failIfNotConnected = false;
 		policy.timeout = 100;
-		policy.ipMap = TestMaps.of("10.0.0.1", "192.168.1.1", "10.0.0.2", "192.168.1.2");
-		policy.translationOnMiss = mode;
+		return policy;
+	}
 
+	private static List<Peer> parse(ClientPolicy policy) throws Exception {
 		try (AerospikeClient client = new AerospikeClient(policy, new Host("127.0.0.1", 1));
 			ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
 			Thread thread = new Thread(() -> reply(server));
@@ -110,6 +121,31 @@ public class PeerParserTest {
 		assertEquals(3, peers.size());
 		assertEquals(Arrays.asList(new Host("192.168.1.1", 3001), new Host("10.0.0.9", 3000)), peers.get(0).hosts);
 		assertEquals(Arrays.asList(new Host("10.0.0.3", 3000)), peers.get(1).hosts);
+		assertEquals(Arrays.asList(new Host("192.168.1.2", 3000)), peers.get(2).hosts);
+	}
+
+	@Test
+	public void translatorFailureDropsOnlyFailedHost() throws Exception {
+		ClientPolicy policy = policy();
+		policy.addressTranslator = new AddressTranslator() {
+			@Override
+			public Optional<Host> translate(Endpoint advertised) {
+				switch (advertised.host) {
+				case "10.0.0.9":
+					throw new IllegalStateException("broken");
+				case "10.0.0.3":
+					return null;
+				default:
+					return Optional.of(new Host("192.168.1." + advertised.host.substring(7), advertised.port));
+				}
+			}
+		};
+
+		List<Peer> peers = parse(policy);
+
+		assertEquals(3, peers.size());
+		assertEquals(Arrays.asList(new Host("192.168.1.1", 3001)), peers.get(0).hosts);
+		assertTrue(peers.get(1).hosts.isEmpty());
 		assertEquals(Arrays.asList(new Host("192.168.1.2", 3000)), peers.get(2).hosts);
 	}
 }
