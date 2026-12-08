@@ -44,9 +44,7 @@ import com.aerospike.client.util.Version;
 
 public final class NodeValidator {
 	private static final int STAGGER_DELAY = 250;
-	private static final int CONNECTED = 0;
-	private static final int PENDING = 1;
-	private static final int FAILED = 2;
+	private static final int MIN_STAGGER_DELAY = 100;
 
 	Node fallback;
 	String name;
@@ -77,17 +75,32 @@ public final class NodeValidator {
 		InetAddress[] addresses = getAddresses(host);
 		List<InetAddress> remaining = new ArrayList<InetAddress>(Arrays.asList(addresses));
 		int timeout = connectTimeout(cluster);
+		int delay = seedDelay(cluster.connectTimeout, addresses.length);
 		Throwable exception = null;
 
 		while (! remaining.isEmpty()) {
-			InetAddress address = (addresses.length > 1)? connectFirst(host, remaining, timeout, 0) : remaining.remove(0);
+			Attempt attempt = null;
+			InetAddress address;
 
-			if (address == null) {
-				break;
+			if (addresses.length > 1) {
+				attempt = connectFirst(host, remaining, timeout, delay, 0);
+
+				if (attempt == null) {
+					break;
+				}
+				address = attempt.address;
+			}
+			else {
+				address = remaining.remove(0);
 			}
 
 			try {
-				validateAddress(cluster, address, host.tlsName, host.port, true, 0);
+				if (attempt != null) {
+					validateChannel(cluster, attempt.channel, address, host.tlsName, host.port, true, 0);
+				}
+				else {
+					validateAddress(cluster, address, host.tlsName, host.port, true, 0);
+				}
 				setHostname(host, address);
 
 				Node node = new Node(cluster, this);
@@ -192,10 +205,11 @@ public final class NodeValidator {
 	}
 
 	/**
-	 * Validate the first address of a host with several addresses whose connect completes. Connects
-	 * are started one at a time, the last validated address first, then in DNS order. When the address
-	 * fails validation, the remaining addresses are tried the same way. All connects end by the tend
-	 * interval, so one host cannot hold the tend for longer than that.
+	 * Validate the first address of a host with several addresses whose connect completes, on the
+	 * connection that completed. Connects are started one at a time, the last validated address first,
+	 * then in DNS order. When the address fails validation, the remaining addresses are tried the same
+	 * way. All connects and validations end by the tend interval, so one host cannot hold the tend for
+	 * longer than that.
 	 */
 	private void validateAny(Cluster cluster, Host host, InetAddress[] addresses) throws Throwable {
 		InetAddress preferred = cluster.validAddresses.get(host.name + ':' + host.port);
@@ -217,18 +231,21 @@ public final class NodeValidator {
 		}
 
 		int timeout = connectTimeout(cluster);
+		int delay = peerDelay(cluster.connectTimeout, cluster.tendInterval, addresses.length);
 		long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(cluster.tendInterval);
 		Throwable exception = null;
 
 		while (true) {
-			InetAddress address = connectFirst(host, remaining, timeout, deadline);
+			Attempt attempt = connectFirst(host, remaining, timeout, delay, deadline);
 
-			if (address == null) {
+			if (attempt == null) {
 				break;
 			}
 
+			InetAddress address = attempt.address;
+
 			try {
-				validateAddress(cluster, address, host.tlsName, host.port, false, 0);
+				validateChannel(cluster, attempt.channel, address, host.tlsName, host.port, false, deadline);
 				setHostname(host, address);
 				cluster.validAddresses.put(host.name + ':' + host.port, address);
 				return;
@@ -255,24 +272,39 @@ public final class NodeValidator {
 		return (cluster.connectTimeout > 0) ? cluster.connectTimeout : cluster.tendInterval;
 	}
 
+	/**
+	 * Delay in milliseconds between the connect starts of a seed host with the given number of addresses.
+	 */
+	static int seedDelay(int connectTimeout, int count) {
+		return (connectTimeout > 0) ? Math.max(MIN_STAGGER_DELAY, connectTimeout / count) : STAGGER_DELAY;
+	}
+
+	/**
+	 * Delay in milliseconds between the connect starts of a peer host with the given number of addresses.
+	 */
+	static int peerDelay(int connectTimeout, int tendInterval, int count) {
+		int budget = (connectTimeout > 0) ? Math.min(connectTimeout, tendInterval) : tendInterval;
+		return Math.min(STAGGER_DELAY, Math.max(MIN_STAGGER_DELAY, budget / count));
+	}
+
 	private static AerospikeException.Connection noConnection(Host host, int count, int timeout) {
 		return new AerospikeException.Connection("No connection to " + host + " completed for " + count +
 			" addresses with connect timeout " + timeout + "ms");
 	}
 
 	/**
-	 * Return the first address whose connect completes, or null when every connect fails or times out.
-	 * Connects are started one at a time in list order, the next one when the stagger delay passes or
-	 * at once when an earlier connect fails. Each connect has the full timeout, cut short by the deadline
-	 * when one is given (0 means none). The returned address and the addresses whose connect failed are
-	 * removed from the list.
+	 * Return the first connect that completes, with its channel in blocking mode, or null when every
+	 * connect fails or times out. Connects are started one at a time in list order, the next one when
+	 * the delay passes or at once when an earlier connect fails. Each connect has the full timeout, cut
+	 * short by the deadline when one is given (0 means none). The other connects are closed. The
+	 * returned address and the addresses whose connect failed are removed from the list.
 	 */
-	private static InetAddress connectFirst(Host host, List<InetAddress> addresses, int timeout, long deadline)
-		throws IOException {
+	private static Attempt connectFirst(Host host, List<InetAddress> addresses, int timeout, int delayMillis,
+		long deadline) throws IOException {
 
-		long delay = TimeUnit.MILLISECONDS.toNanos(STAGGER_DELAY);
+		long delay = TimeUnit.MILLISECONDS.toNanos(delayMillis);
 		long limit = TimeUnit.MILLISECONDS.toNanos(timeout);
-		InetAddress connected = null;
+		Attempt connected = null;
 		int next = 0;
 
 		try (Selector selector = Selector.open()) {
@@ -315,19 +347,18 @@ public final class NodeValidator {
 						if (deadline != 0 && end - deadline > 0) {
 							end = deadline;
 						}
-						int state = startConnect(selector, address, host.port, end);
+						Attempt attempt = startConnect(selector, address, host.port, end);
 
-						if (state == CONNECTED) {
-							connected = address;
+						if (attempt == null) {
+							addresses.remove(next);
+						}
+						else if (attempt.channel.isConnected()) {
+							connected = attempt;
 							break;
 						}
-
-						if (state == PENDING) {
+						else {
 							next++;
 							start = now + delay;
-						}
-						else {
-							addresses.remove(next);
 						}
 						continue;
 					}
@@ -342,34 +373,41 @@ public final class NodeValidator {
 					selector.select(Math.max(1, TimeUnit.NANOSECONDS.toMillis(wake - now + 999999)));
 
 					for (SelectionKey key : selector.selectedKeys()) {
-						SocketChannel channel = (SocketChannel)key.channel();
-						InetAddress address = ((Attempt)key.attachment()).address;
+						Attempt attempt = (Attempt)key.attachment();
 
 						try {
-							if (! channel.finishConnect()) {
+							if (! attempt.channel.finishConnect()) {
 								continue;
 							}
 
 							if (connected == null) {
-								connected = address;
+								connected = attempt;
+								continue;
 							}
 						}
 						catch (IOException e) {
 							if (Log.debugEnabled()) {
-								Log.debug("Address " + address + ' ' + host.port + " failed: " + Util.getErrorMessage(e));
+								Log.debug("Address " + attempt.address + ' ' + host.port + " failed: " +
+									Util.getErrorMessage(e));
 							}
-							addresses.remove(address);
+							addresses.remove(attempt.address);
 							next--;
 							start = System.nanoTime();
 						}
-						channel.close();
+						attempt.channel.close();
 					}
 					selector.selectedKeys().clear();
 				}
 			}
+			catch (Throwable e) {
+				if (connected != null) {
+					connected.channel.close();
+				}
+				throw e;
+			}
 			finally {
 				for (SelectionKey key : selector.keys()) {
-					if (key.isValid()) {
+					if (key.isValid() && (connected == null || key.channel() != connected.channel)) {
 						key.channel().close();
 					}
 				}
@@ -377,23 +415,32 @@ public final class NodeValidator {
 		}
 
 		if (connected != null) {
-			addresses.remove(connected);
+			addresses.remove(connected.address);
+
+			try {
+				connected.channel.configureBlocking(true);
+			}
+			catch (Throwable e) {
+				connected.channel.close();
+				throw e;
+			}
 		}
 		return connected;
 	}
 
-	private static int startConnect(Selector selector, InetAddress address, int port, long expire) throws IOException {
+	private static Attempt startConnect(Selector selector, InetAddress address, int port, long expire)
+		throws IOException {
+
 		SocketChannel channel = SocketChannel.open();
 
 		try {
 			channel.configureBlocking(false);
+			Attempt attempt = new Attempt(address, channel, expire);
 
-			if (channel.connect(new InetSocketAddress(address, port))) {
-				channel.close();
-				return CONNECTED;
+			if (! channel.connect(new InetSocketAddress(address, port))) {
+				channel.register(selector, SelectionKey.OP_CONNECT, attempt);
 			}
-			channel.register(selector, SelectionKey.OP_CONNECT, new Attempt(address, expire));
-			return PENDING;
+			return attempt;
 		}
 		catch (IOException e) {
 			channel.close();
@@ -401,7 +448,7 @@ public final class NodeValidator {
 			if (Log.debugEnabled()) {
 				Log.debug("Address " + address + ' ' + port + " failed: " + Util.getErrorMessage(e));
 			}
-			return FAILED;
+			return null;
 		}
 	}
 
@@ -470,11 +517,54 @@ public final class NodeValidator {
 		int timeout) throws Exception {
 
 		long deadline = (timeout > 0) ? System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeout) : 0;
-		boolean strictSeed = detectLoadBalancer && cluster.translationOnMiss == TranslationMissMode.STRICT;
 		InetSocketAddress socketAddress = new InetSocketAddress(address, port);
 		Connection conn = (cluster.tlsPolicy != null) ?
 			new Connection(cluster.tlsPolicy, tlsName, socketAddress, (timeout > 0) ? timeout : cluster.connectTimeout) :
 			new Connection(socketAddress, (timeout > 0) ? timeout : cluster.connectTimeout);
+
+		validateConnection(cluster, conn, socketAddress, tlsName, detectLoadBalancer, deadline);
+	}
+
+	/**
+	 * Validate on a channel whose connect has completed. TLS, login and info end by the deadline when
+	 * one is given (0 means none).
+	 */
+	private void validateChannel(Cluster cluster, SocketChannel channel, InetAddress address, String tlsName, int port,
+		boolean detectLoadBalancer, long deadline) throws Exception {
+
+		Connection conn;
+
+		try {
+			int timeout = cluster.connectTimeout;
+
+			if (deadline != 0) {
+				int remaining = timeout(cluster, deadline);
+
+				if (timeout <= 0 || remaining < timeout) {
+					timeout = remaining;
+				}
+			}
+
+			// The timeout bounds each TLS handshake read, not the whole handshake, so a server that
+			// trickles handshake records can run past the deadline (a strict bound needs SSLEngine).
+			conn = (cluster.tlsPolicy != null) ?
+				new Connection(cluster.tlsPolicy, tlsName, channel, timeout) :
+				new Connection(channel, timeout);
+		}
+		catch (Throwable e) {
+			channel.close();
+			throw e;
+		}
+
+		validateConnection(cluster, conn, new InetSocketAddress(address, port), tlsName, detectLoadBalancer, deadline);
+	}
+
+	private void validateConnection(Cluster cluster, Connection conn, InetSocketAddress socketAddress, String tlsName,
+		boolean detectLoadBalancer, long deadline) throws Exception {
+
+		InetAddress address = socketAddress.getAddress();
+		int port = socketAddress.getPort();
+		boolean strictSeed = detectLoadBalancer && cluster.translationOnMiss == TranslationMissMode.STRICT;
 
 		try {
 			conn.setDeadline(deadline);
@@ -762,10 +852,12 @@ public final class NodeValidator {
 
 	private static final class Attempt {
 		private final InetAddress address;
+		private final SocketChannel channel;
 		private final long expire;
 
-		private Attempt(InetAddress address, long expire) {
+		private Attempt(InetAddress address, SocketChannel channel, long expire) {
 			this.address = address;
+			this.channel = channel;
 			this.expire = expire;
 		}
 	}
