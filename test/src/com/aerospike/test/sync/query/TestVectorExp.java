@@ -224,10 +224,25 @@ public class TestVectorExp extends TestSync {
 
 		try {
 			int k = size + uncomparable.length;
+
+			// Default flags (PRD R19): leave uncomputable order-key records out
+			// with no error, rather than failing the Top-K query.
+			List<Object> dropped = distances(ExpReadFlags.DEFAULT, k);
+			assertEquals(size, dropped.size());
+
+			double previous = Double.NEGATIVE_INFINITY;
+
+			for (int i = 0; i < size; i++) {
+				double dist = (Double)dropped.get(i);
+				assertTrue("Comparable distances must remain ascending", dist >= previous);
+				previous = dist;
+			}
+
+			// With eval-no-fail, unknown distances become nils and sort last.
 			List<Object> ranked = distances(ExpReadFlags.EVAL_NO_FAIL, k);
 			assertEquals(k, ranked.size());
 
-			double previous = Double.NEGATIVE_INFINITY;
+			previous = Double.NEGATIVE_INFINITY;
 
 			for (int i = 0; i < size; i++) {
 				double dist = (Double)ranked.get(i);
@@ -236,9 +251,6 @@ public class TestVectorExp extends TestSync {
 			}
 			assertNull(ranked.get(size));
 			assertNull(ranked.get(size + 1));
-
-			// Without eval-no-fail, a distance that can't be computed leaves the record out.
-			assertEquals(size, distances(ExpReadFlags.DEFAULT, k).size());
 		}
 		finally {
 			for (Key key : uncomparable) {
