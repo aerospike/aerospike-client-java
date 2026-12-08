@@ -36,7 +36,7 @@ final class TendDriver {
 		Thread thread = (Thread)field.get(cluster);
 
 		cluster.tendValid = false;
-		thread.interrupt();
+		cluster.interruptTendSleep();
 		thread.join(TimeUnit.SECONDS.toMillis(10));
 		assertFalse("tend thread did not stop", thread.isAlive());
 	}

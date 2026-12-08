@@ -26,6 +26,7 @@ import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.SocketException;
 import java.net.SocketTimeoutException;
+import java.nio.channels.SocketChannel;
 import java.security.cert.CertificateParsingException;
 import java.security.cert.X509Certificate;
 import java.util.Arrays;
@@ -155,19 +156,9 @@ public final class Connection implements Closeable {
 				}
 				*/
 
-				if (policy.protocols != null) {
-					sslSocket.setEnabledProtocols(policy.protocols);
-				}
-
-				if (policy.ciphers != null) {
-					sslSocket.setEnabledCipherSuites(policy.ciphers);
-				}
-
-				sslSocket.setUseClientMode(true);
+				configureTls(policy, sslSocket);
 				sslSocket.connect(address, timeoutMillis);
-				sslSocket.startHandshake();
-				X509Certificate cert = (X509Certificate)sslSocket.getSession().getPeerCertificates()[0];
-				validateServerCertificate(policy, tlsName, cert);
+				startTls(policy, tlsName, sslSocket);
 
 				in = socket.getInputStream();
 				out = socket.getOutputStream();
@@ -189,6 +180,100 @@ public final class Connection implements Closeable {
 		catch (Throwable e) {
 			throw new AerospikeException.Connection(e);
 		}
+	}
+
+	/**
+	 * Wrap a socket channel whose connect has completed. The channel must be in blocking mode.
+	 * The channel is closed on failure.
+	 */
+	Connection(SocketChannel channel, int timeoutMillis) throws AerospikeException.Connection {
+		this.pool = null;
+
+		try {
+			socket = channel.socket();
+
+			try {
+				socket.setTcpNoDelay(true);
+
+				if (timeoutMillis > 0) {
+					socket.setSoTimeout(timeoutMillis);
+				}
+				in = socket.getInputStream();
+				out = socket.getOutputStream();
+				lastUsed = System.nanoTime();
+			}
+			catch (Throwable e) {
+				socket.close();
+				throw e;
+			}
+		}
+		catch (AerospikeException ae) {
+			throw ae;
+		}
+		catch (Throwable e) {
+			throw new AerospikeException.Connection(e);
+		}
+	}
+
+	/**
+	 * Start TLS on a socket channel whose connect has completed. The channel must be in blocking
+	 * mode. The channel is closed on failure.
+	 */
+	Connection(TlsPolicy policy, String tlsName, SocketChannel channel, int timeoutMillis)
+		throws AerospikeException.Connection {
+		this.pool = null;
+
+		try {
+			Socket plain = channel.socket();
+
+			try {
+				plain.setTcpNoDelay(true);
+
+				if (timeoutMillis > 0) {
+					plain.setSoTimeout(timeoutMillis);
+				}
+
+				SSLSocketFactory sslsocketfactory = (policy.context != null) ?
+						policy.context.getSocketFactory() :
+						(SSLSocketFactory)SSLSocketFactory.getDefault();
+				SSLSocket sslSocket = (SSLSocket)sslsocketfactory.createSocket(plain, null, plain.getPort(), true);
+				socket = sslSocket;
+				configureTls(policy, sslSocket);
+				startTls(policy, tlsName, sslSocket);
+
+				in = socket.getInputStream();
+				out = socket.getOutputStream();
+				lastUsed = System.nanoTime();
+			}
+			catch (Throwable e) {
+				plain.close();
+				throw e;
+			}
+		}
+		catch (AerospikeException ae) {
+			throw ae;
+		}
+		catch (Throwable e) {
+			throw new AerospikeException.Connection(e);
+		}
+	}
+
+	private static void configureTls(TlsPolicy policy, SSLSocket sslSocket) {
+		if (policy.protocols != null) {
+			sslSocket.setEnabledProtocols(policy.protocols);
+		}
+
+		if (policy.ciphers != null) {
+			sslSocket.setEnabledCipherSuites(policy.ciphers);
+		}
+
+		sslSocket.setUseClientMode(true);
+	}
+
+	private static void startTls(TlsPolicy policy, String tlsName, SSLSocket sslSocket) throws Exception {
+		sslSocket.startHandshake();
+		X509Certificate cert = (X509Certificate)sslSocket.getSession().getPeerCertificates()[0];
+		validateServerCertificate(policy, tlsName, cert);
 	}
 
 	/**

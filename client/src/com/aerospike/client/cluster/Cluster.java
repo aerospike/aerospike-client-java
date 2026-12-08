@@ -230,6 +230,8 @@ public class Cluster implements Runnable, Closeable {
 	// Tend thread variables.
 	private Thread tendThread;
 	protected volatile boolean tendValid;
+	private final Object tendSleep = new Object();
+	private boolean tendWake;
 
 	// Periodic seed candidate refresh scheduler.
 	final SeedRefresher seedRefresher;
@@ -775,10 +777,34 @@ public class Cluster implements Runnable, Closeable {
 				}
 			}
 			// Sleep between polling intervals.
-			Util.sleep(tendInterval);
+			sleepTendInterval();
 		}
 		seedRefresher.close();
 		closeTranslator();
+	}
+
+	/**
+	 * Sleep for the tend interval or until interruptTendSleep() is called. The tend thread is not
+	 * interrupted for that, because an interrupt closes a connection made on a socket channel.
+	 */
+	private void sleepTendInterval() {
+		long end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(tendInterval);
+
+		synchronized (tendSleep) {
+			try {
+				while (! tendWake && tendValid) {
+					long remaining = end - System.nanoTime();
+
+					if (remaining <= 0) {
+						break;
+					}
+					TimeUnit.NANOSECONDS.timedWait(tendSleep, remaining);
+				}
+			}
+			catch (InterruptedException ie) {
+			}
+			tendWake = false;
+		}
 	}
 
 	/**
@@ -1745,8 +1771,11 @@ public class Cluster implements Runnable, Closeable {
 	}
 
 	public final void interruptTendSleep() {
-		// Interrupt tendThread's sleep(), so node refreshes will be performed sooner.
-		tendThread.interrupt();
+		// Wake tendThread's sleep, so node refreshes will be performed sooner.
+		synchronized (tendSleep) {
+			tendWake = true;
+			tendSleep.notifyAll();
+		}
 	}
 
 	public final void printPartitionMap() {
