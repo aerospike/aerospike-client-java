@@ -258,6 +258,11 @@
         <artifactId>maven-surefire-plugin</artifactId>
         <configuration>
           <failIfNoTests>true</failIfNoTests>
+          <!-- Needs an aerospike-client-conformance checkout at the commit the workflows pin: -Dtest=ConformanceTest -Dconformance.dir=<path> -->
+          <excludes>
+            <exclude>**/*$*</exclude>
+            <exclude>**/conformance/ConformanceTest.java</exclude>
+          </excludes>
         </configuration>
       </plugin>
 
@@ -319,6 +324,7 @@
           <sourceFileIncludes>
             <include>com/aerospike/client/*</include>
             <include>com/aerospike/client/cdt/*</include>
+            <include>com/aerospike/client/discovery/*</include>
             <include>com/aerospike/client/listener/*</include>
             <include>com/aerospike/client/command/ParticleType.java</include>
             <include>com/aerospike/client/exp/*</include>

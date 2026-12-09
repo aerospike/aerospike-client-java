@@ -382,7 +382,11 @@ public class TestTopKQuery extends TestSync {
 		long elapsedMs = (System.nanoTime() - startNs) / 1_000_000L;
 
 		assertNotNull("Expected the total timeout to surface", error);
-		assertEquals(ResultCode.TIMEOUT, error.getResultCode());
+		// Client-side totalTimeout yields TIMEOUT; when the server enforces that
+		// deadline first (8.2.1+), it returns QUERY_TIMEOUT instead.
+		assertTrue("expected TIMEOUT or QUERY_TIMEOUT, got " + error.getResultCode(),
+			error.getResultCode() == ResultCode.TIMEOUT
+				|| error.getResultCode() == ResultCode.QUERY_TIMEOUT);
 		assertEquals(0, rows);
 		// One attempt ends near totalTimeout; a retry would wait another totalTimeout.
 		assertEquals(1, error.getIteration());
