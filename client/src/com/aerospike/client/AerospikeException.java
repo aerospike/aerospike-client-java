@@ -18,8 +18,10 @@ package com.aerospike.client;
 
 import com.aerospike.client.cluster.Node;
 import com.aerospike.client.cluster.Partition;
+import com.aerospike.client.discovery.Endpoint;
 import com.aerospike.client.policy.Policy;
 
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -429,6 +431,118 @@ public class AerospikeException extends RuntimeException {
 
 		public InvalidNode(String message) {
 			super(ResultCode.INVALID_NODE_ERROR, message);
+		}
+	}
+
+	/**
+	 * Exception thrown when the address translator has no mapping for a server advertised endpoint
+	 * and {@link com.aerospike.client.policy.ClientPolicy#translationOnMiss} is
+	 * {@link com.aerospike.client.discovery.TranslationMissMode#STRICT}. No node is created for the
+	 * endpoint. Not retryable.
+	 */
+	public static final class TranslationMiss extends AerospikeException {
+		private static final long serialVersionUID = 1L;
+
+		public TranslationMiss(Endpoint advertised, String translator) {
+			super(ResultCode.TRANSLATION_MISS, "Address translator " + translator + " has no mapping for node " +
+				advertised.nodeName + " advertised address " + advertised.host + ':' + advertised.port + " in the " +
+				(advertised.sourceList == Endpoint.SourceList.ALTERNATE ? "alternate" : "standard") +
+				" list. Add a mapping for that endpoint or node, or set translation.on_miss to pass_through");
+		}
+	}
+
+	/**
+	 * Exception thrown when every address of a peer has the same host and port as an address of
+	 * another node. No node is created for the peer and the other nodes are kept. The message lists
+	 * the first three shared addresses in the peer's address order with the node that has each.
+	 * Not retryable.
+	 */
+	public static final class TranslationCollision extends AerospikeException {
+		private static final long serialVersionUID = 1L;
+		private static final int MAX_LISTED = 3;
+
+		/**
+		 * Collision of a node's address with one other node.
+		 */
+		public TranslationCollision(String nodeName, String otherNodeName, Host host, String translator) {
+			this(nodeName, Collections.singletonList(host), Collections.singletonList(otherNodeName), translator);
+		}
+
+		/**
+		 * Collision of every address of a node. {@code otherNodeNames.get(i)} is the node that
+		 * also has {@code hosts.get(i)}.
+		 *
+		 * @param nodeName			node left with no address of its own
+		 * @param hosts				shared addresses in the node's address order
+		 * @param otherNodeNames	node that also has each shared address
+		 * @param translator		address translator name
+		 */
+		public TranslationCollision(String nodeName, List<Host> hosts, List<String> otherNodeNames, String translator) {
+			this(nodeName, hosts, otherNodeNames, Collections.<Host>emptyList(), translator);
+		}
+
+		/**
+		 * Collision of a node that stopped on an address another node already answers at.
+		 *
+		 * @param nodeName			node left with no address of its own
+		 * @param hosts				shared addresses in the node's address order
+		 * @param otherNodeNames	node that also has each shared address
+		 * @param notTried			addresses of the node not tried after the collision
+		 * @param translator		address translator name
+		 */
+		public TranslationCollision(String nodeName, List<Host> hosts, List<String> otherNodeNames, List<Host> notTried,
+			String translator) {
+			super(ResultCode.TRANSLATION_COLLISION, collisionMessage(nodeName, hosts, otherNodeNames, notTried, translator));
+		}
+
+		private static String collisionMessage(String nodeName, List<Host> hosts, List<String> otherNodeNames,
+			List<Host> notTried, String translator) {
+			StringBuilder sb = new StringBuilder(200);
+			sb.append("Address translator ").append(translator).append(" left node ").append(nodeName)
+				.append(" with no address of its own: ");
+
+			int max = Math.min(hosts.size(), MAX_LISTED);
+
+			for (int i = 0; i < max; i++) {
+				if (i > 0) {
+					sb.append(", ");
+				}
+				Host host = hosts.get(i);
+				sb.append(host.name).append(':').append(host.port).append(" is used by ").append(otherNodeNames.get(i));
+			}
+
+			if (hosts.size() > max) {
+				sb.append(" and ").append(hosts.size() - max).append(" more");
+			}
+
+			if (! notTried.isEmpty()) {
+				sb.append(". Not tried: ");
+
+				for (int i = 0; i < notTried.size(); i++) {
+					if (i > 0) {
+						sb.append(", ");
+					}
+					Host host = notTried.get(i);
+					sb.append(host.name).append(':').append(host.port);
+				}
+			}
+			sb.append(". Give each node its own reachable address or mapping");
+			return sb.toString();
+		}
+	}
+
+	/**
+	 * Exception thrown when {@link com.aerospike.client.policy.ClientPolicy#useServicesAlternate}
+	 * is true and a node has no alternate-access-address. No node is created for it. Result code
+	 * {@link ResultCode#ALTERNATE_ADDRESS_MISSING}. Not retryable.
+	 */
+	public static final class AlternateAddressMissing extends AerospikeException {
+		private static final long serialVersionUID = 1L;
+
+		public AlternateAddressMissing(String nodeName, Host host) {
+			super(ResultCode.ALTERNATE_ADDRESS_MISSING, "Node " + nodeName + (host != null ? " " + host : "") +
+				" has no alternate-access-address and useServicesAlternate is true. Configure " +
+				"alternate-access-address on the server or set useServicesAlternate to false");
 		}
 	}
 

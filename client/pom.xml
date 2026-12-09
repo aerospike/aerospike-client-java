@@ -13,6 +13,11 @@
 
   <name>aerospike-client-jdk8</name>
 
+  <properties>
+    <!-- Empty unless the coverage profile's JaCoCo agent sets it. -->
+    <argLine></argLine>
+  </properties>
+
   <dependencies>
     <dependency>
       <groupId>io.netty</groupId>
@@ -285,6 +290,13 @@
         <artifactId>maven-surefire-plugin</artifactId>
         <configuration>
           <failIfNoTests>true</failIfNoTests>
+          <!-- Resolve names through the test GuardedResolverProvider, then the default name service (Java 8 only). -->
+          <argLine>@{argLine} -Dsun.net.spi.nameservice.provider.1=dns,guarded -Dsun.net.spi.nameservice.provider.2=default</argLine>
+          <!-- Needs an aerospike-client-conformance checkout at the commit the workflows pin: -Dtest=ConformanceTest -Dconformance.dir=<path> -->
+          <excludes>
+            <exclude>**/*$*</exclude>
+            <exclude>**/conformance/ConformanceTest.java</exclude>
+          </excludes>
         </configuration>
       </plugin>
 
@@ -346,6 +358,7 @@
           <sourceFileIncludes>
             <include>com/aerospike/client/*</include>
             <include>com/aerospike/client/cdt/*</include>
+            <include>com/aerospike/client/discovery/*</include>
             <include>com/aerospike/client/listener/*</include>
             <include>com/aerospike/client/command/ParticleType.java</include>
             <include>com/aerospike/client/exp/*</include>
