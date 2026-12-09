@@ -91,7 +91,7 @@ public final class RecordParser {
 	 * @param conn			connection to read from
 	 * @param buffer		receive buffer
 	 * @param socketTimeout	socket timeout in milliseconds currently set on the connection
-	 * @param totalTimeout	command total timeout in milliseconds or zero if deadline is not set
+	 * @param totalTimeout	policy totalTimeout in milliseconds or zero if deadline is not set
 	 * @param deadline		System.nanoTime() deadline, used only when totalTimeout is non-zero
 	 */
 	public RecordParser(Connection conn, byte[] buffer, int socketTimeout, int totalTimeout, long deadline)
