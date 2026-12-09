@@ -366,7 +366,7 @@ public abstract class SyncCommand extends Command {
 	}
 
 	/**
-	 * Set System.nanoTime() deadline that bounds response reads. Zero means no deadline.
+	 * Set System.nanoTime() deadline that bounds response reads when totalTimeout is non-zero.
 	 */
 	protected final void setDeadline(long deadline) {
 		this.deadline = deadline;
