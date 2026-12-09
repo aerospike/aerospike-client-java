@@ -92,7 +92,7 @@ public final class BatchSingle {
 
 		@Override
 		protected void parseResult(Node node, Connection conn) throws IOException {
-			RecordParser rp = new RecordParser(conn, dataBuffer, deadline, socketTimeout);
+			RecordParser rp = new RecordParser(conn, dataBuffer, socketTimeout, totalTimeout, deadline);
 			rp.parseFields(policy.txn, key, false);
 
 			if (rp.resultCode == ResultCode.OK) {
@@ -131,7 +131,7 @@ public final class BatchSingle {
 
 		@Override
 		protected void parseResult(Node node, Connection conn) throws IOException {
-			RecordParser rp = new RecordParser(conn, dataBuffer, deadline, socketTimeout);
+			RecordParser rp = new RecordParser(conn, dataBuffer, socketTimeout, totalTimeout, deadline);
 			rp.parseFields(policy.txn, key, false);
 
 			if (rp.resultCode == 0) {
@@ -164,7 +164,7 @@ public final class BatchSingle {
 
 		@Override
 		protected void parseResult(Node node, Connection conn) throws IOException {
-			RecordParser rp = new RecordParser(conn, dataBuffer, deadline, socketTimeout);
+			RecordParser rp = new RecordParser(conn, dataBuffer, socketTimeout, totalTimeout, deadline);
 			rp.parseFields(policy.txn, key, false);
 			if (node.areMetricsEnabled()) {
 				node.addBytesIn(namespace, rp.bytesIn);
@@ -208,7 +208,7 @@ public final class BatchSingle {
 
 		@Override
 		protected void parseResult(Node node, Connection conn) throws IOException {
-			RecordParser rp = new RecordParser(conn, dataBuffer, deadline, socketTimeout);
+			RecordParser rp = new RecordParser(conn, dataBuffer, socketTimeout, totalTimeout, deadline);
 			rp.parseFields(policy.txn, key, false);
 			if (node.areMetricsEnabled()) {
 				node.addBytesIn(namespace, rp.bytesIn);
@@ -244,7 +244,7 @@ public final class BatchSingle {
 
 		@Override
 		protected void parseResult(Node node, Connection conn) throws IOException {
-			RecordParser rp = new RecordParser(conn, dataBuffer, deadline, socketTimeout);
+			RecordParser rp = new RecordParser(conn, dataBuffer, socketTimeout, totalTimeout, deadline);
 			rp.parseFields(policy.txn, key, record.hasWrite);
 			if (node.areMetricsEnabled()) {
 				node.addBytesIn(namespace, rp.bytesIn);
@@ -292,7 +292,7 @@ public final class BatchSingle {
 
 		@Override
 		protected void parseResult(Node node, Connection conn) throws IOException {
-			RecordParser rp = new RecordParser(conn, dataBuffer, deadline, socketTimeout);
+			RecordParser rp = new RecordParser(conn, dataBuffer, socketTimeout, totalTimeout, deadline);
 			rp.parseFields(policy.txn, key, true);
 
 			if (node.areMetricsEnabled()) {
@@ -351,7 +351,7 @@ public final class BatchSingle {
 
 		@Override
 		protected void parseResult(Node node, Connection conn) throws IOException {
-			RecordParser rp = new RecordParser(conn, dataBuffer, deadline, socketTimeout);
+			RecordParser rp = new RecordParser(conn, dataBuffer, socketTimeout, totalTimeout, deadline);
 			rp.parseFields(policy.txn, key, true);
 			if (node.areMetricsEnabled()) {
 				node.addBytesIn(namespace, rp.bytesIn);
@@ -414,7 +414,7 @@ public final class BatchSingle {
 
 		@Override
 		protected void parseResult(Node node, Connection conn) throws IOException {
-			RecordParser rp = new RecordParser(conn, dataBuffer, deadline, socketTimeout);
+			RecordParser rp = new RecordParser(conn, dataBuffer, socketTimeout, totalTimeout, deadline);
 			if (node.areMetricsEnabled()) {
 				node.addBytesIn(namespace, rp.bytesIn);
 			}
@@ -455,7 +455,7 @@ public final class BatchSingle {
 
 		@Override
 		protected void parseResult(Node node, Connection conn) throws IOException {
-			RecordParser rp = new RecordParser(conn, dataBuffer, deadline, socketTimeout);
+			RecordParser rp = new RecordParser(conn, dataBuffer, socketTimeout, totalTimeout, deadline);
 			if (node.areMetricsEnabled()) {
 				node.addBytesIn(namespace, rp.bytesIn);
 			}

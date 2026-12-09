@@ -40,7 +40,7 @@ public final class ExistsCommand extends SyncReadCommand {
 
 	@Override
 	protected void parseResult(Node node, Connection conn) throws IOException {
-		RecordParser rp = new RecordParser(conn, dataBuffer, deadline, socketTimeout);
+		RecordParser rp = new RecordParser(conn, dataBuffer, socketTimeout, totalTimeout, deadline);
 		rp.parseFields(policy.txn, key, false);
 		if (node.areMetricsEnabled()) {
 			node.addBytesIn(namespace, rp.bytesIn);

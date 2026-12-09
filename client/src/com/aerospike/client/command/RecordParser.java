@@ -82,7 +82,7 @@ public final class RecordParser {
 	 * Sync record parser.
 	 */
 	public RecordParser(Connection conn, byte[] buffer) throws IOException {
-		this(conn, buffer, 0, 0);
+		this(conn, buffer, 0, 0, 0);
 	}
 
 	/**
@@ -90,13 +90,15 @@ public final class RecordParser {
 	 *
 	 * @param conn			connection to read from
 	 * @param buffer		receive buffer
-	 * @param deadline		System.nanoTime() deadline or zero for no deadline
 	 * @param socketTimeout	socket timeout in milliseconds currently set on the connection
+	 * @param totalTimeout	command total timeout in milliseconds or zero if deadline is not set
+	 * @param deadline		System.nanoTime() deadline, used only when totalTimeout is non-zero
 	 */
-	public RecordParser(Connection conn, byte[] buffer, long deadline, int socketTimeout) throws IOException {
+	public RecordParser(Connection conn, byte[] buffer, int socketTimeout, int totalTimeout, long deadline)
+		throws IOException {
 		bytesIn = 0;
 		// Read header.
-		conn.readFully(buffer, 8, Command.STATE_READ_HEADER, deadline, socketTimeout);
+		conn.readFully(buffer, 8, Command.STATE_READ_HEADER, socketTimeout, totalTimeout, deadline);
 		bytesIn += 8;
 
 		long sz = Buffer.bytesToLong(buffer, 0);
@@ -131,7 +133,7 @@ public final class RecordParser {
 			buffer = ThreadLocalData.resizeBuffer(receiveSize);
 		}
 
-		conn.readFully(buffer, receiveSize, Command.STATE_READ_DETAIL, deadline, socketTimeout);
+		conn.readFully(buffer, receiveSize, Command.STATE_READ_DETAIL, socketTimeout, totalTimeout, deadline);
 		bytesIn += receiveSize;
 		conn.updateLastUsed();
 
