@@ -23,7 +23,10 @@ import java.net.InetSocketAddress;
 import java.net.SocketTimeoutException;
 import java.nio.ByteBuffer;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -67,6 +70,7 @@ public class Node implements Closeable {
 
 	private static final String[] INFO_PERIODIC = new String[] {"node", "peers-generation", "partition-generation"};
 	private static final String[] INFO_PERIODIC_REB = new String[] {"node", "peers-generation", "partition-generation", "rebalance-generation"};
+	private static final int MOVE_FAILED_TENDS = 3;
 
 	protected final Cluster cluster;
 	private final String name;
@@ -92,8 +96,12 @@ public class Node implements Closeable {
 	int partitionGeneration;
 	private int rebalanceGeneration;
 	protected int peersCount;
+	private List<Host> advertisedHosts;
 	protected int referenceCount;
 	protected int failures;
+	private int failedTends;
+	private InetAddress moveAddress;
+	private int moveTries;
 	private final int features;
 	protected boolean partitionChanged;
 	protected boolean rebalanceChanged;
@@ -110,6 +118,7 @@ public class Node implements Closeable {
 	public Node(Cluster cluster, NodeValidator nv) {
 		this.cluster = cluster;
 		this.name = nv.name;
+		this.hostname = nv.hostname;
 		this.host = nv.primaryHost;
 		this.address = nv.primaryAddress;
 		this.tendConnection = nv.primaryConn;
@@ -273,9 +282,13 @@ public class Node implements Closeable {
 				rebalanceChanged = cluster.rackAware;
 			}
 			failures = 0;
+			failedTends = 0;
+			moveAddress = null;
+			moveTries = 0;
 		}
 		catch (Throwable e) {
 			peers.genChanged = true;
+			failedTends++;
 			refreshFailed(e);
 		}
 	}
@@ -441,15 +454,42 @@ public class Node implements Closeable {
 			boolean peersValidated = true;
 
 			for (Peer peer : peers.peers) {
+				if (cluster.notifyViewChange) {
+					compareAdvertised(peers, peer);
+				}
+
 				if (findPeerNode(cluster, peers, peer)) {
 					// Node already exists. Do not even try to connect to hosts.
 					continue;
 				}
 
+				if (peer.alternateMissing) {
+					if (Log.warnEnabled()) {
+						Log.warn(new AerospikeException.AlternateAddressMissing(peer.nodeName, null).getMessage());
+					}
+					peersValidated = false;
+					continue;
+				}
+
 				boolean nodeValidated = false;
+				List<Host> sharedHosts = new ArrayList<Host>();
+				List<String> sharedOwners = new ArrayList<String>();
+				List<Host> notTried = Collections.emptyList();
+				boolean collided = false;
 
 				// Find first host that connects.
-				for (Host host : peer.hosts) {
+				for (int i = 0; i < peer.hosts.size(); i++) {
+					Host host = peer.hosts.get(i);
+					String owner = findSharedOwner(peers, peer, host);
+
+					if (owner != null) {
+						logShared(peer, host, owner);
+
+						sharedHosts.add(host);
+						sharedOwners.add(owner);
+						continue;
+					}
+
 					// Do not attempt to add a peer if it has already failed in this cluster tend iteration.
 					if (peers.hasFailed(host)) {
 						continue;
@@ -460,6 +500,29 @@ public class Node implements Closeable {
 						NodeValidator nv = new NodeValidator();
 						nv.validateNode(cluster, host);
 
+						owner = findSocketOwner(peers, peer.nodeName, nv);
+
+						if (owner != null) {
+							// Two names on one socket, as behind a load balancer. Stop on this peer.
+							nv.primaryConn.close();
+							sharedHosts.add(host);
+							sharedOwners.add(owner);
+							notTried = peer.hosts.subList(i + 1, peer.hosts.size());
+							collided = true;
+							break;
+						}
+
+						owner = findKnownName(peers, peer.nodeName, nv);
+
+						if (owner != null) {
+							nv.primaryConn.close();
+							logShared(peer, host, owner);
+
+							sharedHosts.add(host);
+							sharedOwners.add(owner);
+							continue;
+						}
+
 						if (! peer.nodeName.equals(nv.name)) {
 							// Must look for new node name in the unlikely event that node names do not agree.
 							if (Log.warnEnabled()) {
@@ -469,6 +532,7 @@ public class Node implements Closeable {
 
 						// Create new node.
 						Node node = cluster.createNode(nv);
+						node.advertisedHosts = peer.advertised;
 						peers.nodes.put(nv.name, node);
 						nodeValidated = true;
 
@@ -476,7 +540,7 @@ public class Node implements Closeable {
 							if (Log.infoEnabled()) {
 								Log.info("Replace node: " + peer.replaceNode);
 							}
-							peers.removeNodes.add(peer.replaceNode);
+							peers.removeNode(peer.replaceNode);
 						}
 						break;
 					}
@@ -484,9 +548,15 @@ public class Node implements Closeable {
 						peers.fail(host);
 
 						if (Log.warnEnabled()) {
-							Log.warn("Add node " + host + " failed: " + Util.getErrorMessage(e));
+							Log.warn("Add node " + host + " failed: " + ((e instanceof AerospikeException.AlternateAddressMissing)?
+								e.getMessage() : Util.getErrorMessage(e)));
 						}
 					}
+				}
+
+				if ((collided || (sharedHosts.size() > 0 && sharedHosts.size() == peer.hosts.size())) && Log.warnEnabled()) {
+					Log.warn(new AerospikeException.TranslationCollision(peer.nodeName, sharedHosts, sharedOwners,
+						notTried, cluster.translatorName()).getMessage());
 				}
 
 				if (! nodeValidated) {
@@ -503,6 +573,166 @@ public class Node implements Closeable {
 		catch (Throwable e) {
 			refreshFailed(e);
 		}
+	}
+
+	private void compareAdvertised(Peers peers, Peer peer) {
+		Node node = cluster.nodesMap.get(peer.nodeName);
+
+		if (node == null || peer.advertised == null) {
+			return;
+		}
+
+		if (node.advertisedHosts != null && ! node.advertisedHosts.equals(peer.advertised)) {
+			peers.addressChanged = true;
+		}
+		node.advertisedHosts = peer.advertised;
+	}
+
+	/**
+	 * Return the name of another node that also has the peer's host, or null.
+	 */
+	private String findSharedOwner(Peers peers, Peer peer, Host host) {
+		if (! name.equals(peer.nodeName) && sameAddress(this.host, host)) {
+			return name;
+		}
+
+		for (Peer other : peers.peers) {
+			if (! other.nodeName.equals(peer.nodeName) && containsAddress(other.hosts, host)) {
+				return other.nodeName;
+			}
+		}
+
+		Node node = findNodeByHost(cluster.nodesMap, peer.nodeName, host);
+
+		if (node == null) {
+			node = findNodeByHost(peers.nodes, peer.nodeName, host);
+		}
+		return (node != null)? node.name : null;
+	}
+
+	/**
+	 * Return the name of a healthy node other than the peer that is already on the validated socket,
+	 * or null.
+	 */
+	private String findSocketOwner(Peers peers, String nodeName, NodeValidator nv) {
+		if (! name.equals(nodeName) && address.equals(nv.primaryAddress)) {
+			return name;
+		}
+
+		Node node = findNodeBySocket(cluster.nodesMap, nodeName, nv);
+
+		if (node == null) {
+			node = findNodeBySocket(peers.nodes, nodeName, nv);
+		}
+		return (node != null)? node.name : null;
+	}
+
+	/**
+	 * Return the name of a known node other than the peer that the validated host answers as, or null.
+	 */
+	private String findKnownName(Peers peers, String nodeName, NodeValidator nv) {
+		if (nodeName.equals(nv.name)) {
+			return null;
+		}
+
+		if (name.equals(nv.name) || cluster.nodesMap.containsKey(nv.name) || peers.nodes.containsKey(nv.name) ||
+			findPeer(peers, nv.name)) {
+			return nv.name;
+		}
+		return null;
+	}
+
+	private void logShared(Peer peer, Host host, String owner) {
+		boolean translated = peer.translated != null && peer.translated.contains(host);
+
+		if (translated? Log.warnEnabled() : Log.infoEnabled()) {
+			String message = "Skip address " + host.name + ':' + host.port + " of node " + peer.nodeName +
+				" because node " + owner + " also has it. Address translator " + cluster.translatorName();
+
+			if (translated) {
+				Log.warn(message);
+			}
+			else {
+				Log.info(message);
+			}
+		}
+	}
+
+	/**
+	 * Return true when both hosts have the same port and hostname, ignoring case. Names are not resolved.
+	 */
+	static boolean sameAddress(Host h1, Host h2) {
+		return h1.port == h2.port && h1.name.equalsIgnoreCase(h2.name);
+	}
+
+	private static boolean containsAddress(List<Host> hosts, Host host) {
+		for (Host h : hosts) {
+			if (sameAddress(h, host)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Return the name of another node that the validated host collides with, or null.
+	 */
+	private static String findCollidingName(Cluster cluster, Peers peers, String nodeName, NodeValidator nv) {
+		Node node = findValidatedNode(cluster.nodesMap, nodeName, nv);
+
+		if (node == null) {
+			node = findValidatedNode(peers.nodes, nodeName, nv);
+		}
+
+		if (node != null) {
+			return node.name;
+		}
+
+		if (! nodeName.equals(nv.name) && findPeer(peers, nv.name)) {
+			return nv.name;
+		}
+		return null;
+	}
+
+	private static Node findValidatedNode(HashMap<String,Node> nodes, String nodeName, NodeValidator nv) {
+		for (Node node : nodes.values()) {
+			if (node.name.equals(nodeName)) {
+				continue;
+			}
+
+			if (node.name.equals(nv.name) ||
+				(node.active && node.failures == 0 && node.address.equals(nv.primaryAddress))) {
+				return node;
+			}
+		}
+		return null;
+	}
+
+	private static Node findNodeBySocket(HashMap<String,Node> nodes, String nodeName, NodeValidator nv) {
+		for (Node node : nodes.values()) {
+			if (! node.name.equals(nodeName) && node.active && node.failures == 0 && node.address.equals(nv.primaryAddress)) {
+				return node;
+			}
+		}
+		return null;
+	}
+
+	private static boolean findPeer(Peers peers, String nodeName) {
+		for (Peer peer : peers.peers) {
+			if (peer.nodeName.equals(nodeName)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static Node findNodeByHost(HashMap<String,Node> nodes, String nodeName, Host host) {
+		for (Node node : nodes.values()) {
+			if (node.active && node.failures == 0 && ! node.name.equals(nodeName) && sameAddress(node.host, host)) {
+				return node;
+			}
+		}
+		return null;
 	}
 
 	private static boolean findPeerNode(Cluster cluster, Peers peers, Peer peer) {
@@ -522,7 +752,8 @@ public class Node implements Closeable {
 			for (Host h : peer.hosts) {
 				if (h.port == node.host.port) {
 					// Check for IP address (node.host.name is an IP address) or hostname if it exists.
-					if (h.name.equals(node.host.name) || (node.hostname != null && h.name.equals(node.hostname))) {
+					// A node on a hostname is moved to another address of the hostname by refreshAddress only.
+					if (h.name.equals(node.host.name) || h.name.equals(node.hostname)) {
 						// Main node host is also the same as one of the peer hosts.
 						// Peer should not be added.
 						node.referenceCount++;
@@ -562,6 +793,140 @@ public class Node implements Closeable {
 			return true;
 		}
 		return false;
+	}
+
+	/**
+	 * Replace a node whose refresh failed in consecutive tends with the same node on another address
+	 * of its hostname. One address is tried per tend, within half the tend interval.
+	 */
+	protected final void refreshAddress(Peers peers) {
+		if (cluster.nodesMap.get(name) != this) {
+			// Another node with the same name replaced this node.
+			peers.removeNode(this);
+			return;
+		}
+
+		if (failedTends < MOVE_FAILED_TENDS || ! active || hostname == null) {
+			return;
+		}
+
+		InetAddress[] addresses;
+
+		try {
+			addresses = InetAddress.getAllByName(hostname);
+		}
+		catch (Throwable e) {
+			return;
+		}
+
+		InetAddress ia = nextAddress(addresses);
+
+		if (ia == null) {
+			return;
+		}
+		moveAddress = ia;
+		moveTries++;
+
+		int timeout = cluster.tendInterval / 2;
+
+		if (cluster.connectTimeout > 0 && cluster.connectTimeout < timeout) {
+			timeout = cluster.connectTimeout;
+		}
+
+		try {
+			NodeValidator nv = new NodeValidator();
+			nv.validateAlias(cluster, new Host(hostname, host.tlsName, host.port), ia, timeout);
+
+			if (! name.equals(nv.name)) {
+				if (Log.debugEnabled()) {
+					Log.debug("Address " + nv.primaryHost + " of " + hostname + " is node " + nv.name +
+						", not node " + name);
+				}
+				nv.primaryConn.close();
+				return;
+			}
+
+			String other = findCollidingName(cluster, peers, name, nv);
+
+			if (other != null) {
+				if (Log.warnEnabled()) {
+					Log.warn(new AerospikeException.TranslationCollision(name, other, nv.primaryHost,
+						cluster.translatorName()).getMessage());
+				}
+				nv.primaryConn.close();
+				return;
+			}
+
+			Node node = cluster.createNode(nv);
+			node.advertisedHosts = advertisedHosts;
+			peers.nodes.put(name, node);
+			peers.removeNode(this);
+			logMove(node);
+		}
+		catch (Throwable e) {
+			if (Log.debugEnabled()) {
+				Log.debug("Address " + ia + ' ' + host.port + " failed: " + Util.getErrorMessage(e));
+			}
+		}
+	}
+
+	/**
+	 * Return true if the node's hostname has an address the node has not yet tried to move to.
+	 */
+	final boolean hasMoveCandidate() {
+		if (! active || hostname == null) {
+			return false;
+		}
+
+		InetAddress[] addresses;
+
+		try {
+			addresses = InetAddress.getAllByName(hostname);
+		}
+		catch (Throwable e) {
+			return false;
+		}
+
+		int count = 0;
+
+		for (InetAddress ia : addresses) {
+			if (! ia.equals(address.getAddress())) {
+				count++;
+			}
+		}
+		return moveTries < count;
+	}
+
+	/**
+	 * Return the address after the one tried last, skipping the node's address. A hostname that
+	 * resolves to one address other than the node's address returns that address.
+	 */
+	private InetAddress nextAddress(InetAddress[] addresses) {
+		int start = 0;
+
+		if (moveAddress != null) {
+			for (int i = 0; i < addresses.length; i++) {
+				if (addresses[i].equals(moveAddress)) {
+					start = i + 1;
+					break;
+				}
+			}
+		}
+
+		for (int i = 0; i < addresses.length; i++) {
+			InetAddress ia = addresses[(start + i) % addresses.length];
+
+			if (! ia.equals(address.getAddress())) {
+				return ia;
+			}
+		}
+		return null;
+	}
+
+	private void logMove(Node node) {
+		if (Log.infoEnabled()) {
+			Log.info("Move node " + name + ' ' + hostname + " from " + host + " to " + node.host);
+		}
 	}
 
 	protected final void refreshPartitions(Peers peers) {
@@ -727,6 +1092,19 @@ public class Node implements Closeable {
 	 * Get a socket connection from connection pool to the server node.
 	 */
 	public final Connection getConnection(SyncCommand cmd, int connectTimeout, int socketTimeout, int timeoutDelay) {
+		return getConnection(cmd, connectTimeout, socketTimeout, timeoutDelay, true);
+	}
+
+	/**
+	 * Create a new socket connection to the server node without taking one from the connection pool.
+	 * The connection is counted in the pool and is returned to it by {@link #putConnection(Connection)}.
+	 * For internal use only.
+	 */
+	public final Connection getNewConnection(SyncCommand cmd, int connectTimeout, int socketTimeout, int timeoutDelay) {
+		return getConnection(cmd, connectTimeout, socketTimeout, timeoutDelay, false);
+	}
+
+	private Connection getConnection(SyncCommand cmd, int connectTimeout, int socketTimeout, int timeoutDelay, boolean usePool) {
 		int max = cluster.connPoolsPerNode;
 		int initialIndex;
 		boolean backward;
@@ -749,7 +1127,7 @@ public class Node implements Closeable {
 		Connection conn;
 
 		while (true) {
-			conn = pool.poll();
+			conn = usePool ? pool.poll() : null;
 
 			if (conn != null) {
 				// Found socket.
@@ -757,6 +1135,8 @@ public class Node implements Closeable {
 				if (cluster.isConnCurrentTran(conn.getLastUsed())) {
 					try {
 						conn.setTimeout(socketTimeout);
+						conn.pooled = true;
+						conn.received = false;
 						return conn;
 					}
 					catch (Throwable e) {
@@ -897,6 +1277,20 @@ public class Node implements Closeable {
 	public final void closeConnection(Connection conn) {
 		conn.pool.total.getAndDecrement();
 		closeConnectionOnError(conn);
+	}
+
+	/**
+	 * Close a connection taken from the connection pool that failed before any response data was
+	 * read, without counting an error. Return false and leave the connection open if it was newly
+	 * created or has read response data. For internal use only.
+	 */
+	public final boolean closeStaleConnection(Connection conn) {
+		if (! conn.pooled || conn.received) {
+			return false;
+		}
+		conn.pool.total.getAndDecrement();
+		closeIdleConnection(conn);
+		return true;
 	}
 
 	/**
