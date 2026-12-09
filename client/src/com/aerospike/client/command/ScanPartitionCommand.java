@@ -58,6 +58,8 @@ public final class ScanPartitionCommand extends MultiCommand {
 
 	@Override
 	public void execute() {
+		setDeadline(tracker.getDeadline());
+
 		try {
 			executeCommand();
 		}

@@ -604,10 +604,44 @@ public final class Connection implements Closeable {
 	}
 
 	public void readFully(byte[] buffer, int length, byte state) throws IOException {
+		readFully(buffer, length, state, 0, 0, 0);
+	}
+
+	/**
+	 * Read until buffer is full. When totalTimeout is non-zero, throw {@link ReadTimeout} if
+	 * commandDeadline passes and bound each socket read by the time remaining until commandDeadline.
+	 *
+	 * @param buffer			receive buffer
+	 * @param length			number of bytes to read
+	 * @param state				command read state, stored in {@link ReadTimeout} on timeout
+	 * @param socketTimeout		socket timeout in milliseconds currently set on the connection
+	 * @param totalTimeout		policy totalTimeout in milliseconds or zero if commandDeadline is not set
+	 * @param commandDeadline	System.nanoTime() deadline, used only when totalTimeout is non-zero
+	 */
+	public void readFully(byte[] buffer, int length, byte state, int socketTimeout, int totalTimeout, long commandDeadline)
+		throws IOException {
 		int offset = 0;
 		int count = 0;
 
 		while (offset < length) {
+			if (totalTimeout > 0) {
+				long remaining = commandDeadline - System.nanoTime();
+
+				if (remaining <= 0) {
+					throw new ReadTimeout(buffer, offset, length, state);
+				}
+
+				int ms = (int)TimeUnit.NANOSECONDS.toMillis(remaining);
+
+				if (ms < 1) {
+					ms = 1;
+				}
+
+				if (socketTimeout == 0 || ms < socketTimeout) {
+					socket.setSoTimeout(ms);
+				}
+			}
+
 			if (deadline != 0) {
 				applyDeadline();
 			}
