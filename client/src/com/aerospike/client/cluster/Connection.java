@@ -615,7 +615,7 @@ public final class Connection implements Closeable {
 	 * @param length			number of bytes to read
 	 * @param state				command read state, stored in {@link ReadTimeout} on timeout
 	 * @param socketTimeout		socket timeout in milliseconds currently set on the connection
-	 * @param totalTimeout		command total timeout in milliseconds or zero if commandDeadline is not set
+	 * @param totalTimeout		policy totalTimeout in milliseconds or zero if commandDeadline is not set
 	 * @param commandDeadline	System.nanoTime() deadline, used only when totalTimeout is non-zero
 	 */
 	public void readFully(byte[] buffer, int length, byte state, int socketTimeout, int totalTimeout, long commandDeadline)
