@@ -17,13 +17,17 @@
 package com.aerospike.client.cluster;
 
 import java.io.Closeable;
+import java.net.InetAddress;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -54,6 +58,15 @@ import com.aerospike.client.configuration.YamlConfigProvider;
 import com.aerospike.client.configuration.serializers.Configuration;
 import com.aerospike.client.configuration.serializers.StaticConfiguration;
 import com.aerospike.client.configuration.serializers.staticconfig.StaticClientConfig;
+import com.aerospike.client.configuration.serializers.staticconfig.StaticTranslationConfig;
+import com.aerospike.client.discovery.AddressTranslator;
+import com.aerospike.client.discovery.Endpoint;
+import com.aerospike.client.discovery.PassThroughAddressTranslator;
+import com.aerospike.client.discovery.PortMapAddressTranslator;
+import com.aerospike.client.discovery.SeedCandidateProvider;
+import com.aerospike.client.discovery.StaticMapAddressTranslator;
+import com.aerospike.client.discovery.StaticSeedCandidateProvider;
+import com.aerospike.client.discovery.TranslationMissMode;
 import com.aerospike.client.listener.ClusterStatsListener;
 import com.aerospike.client.metrics.MetricsListener;
 import com.aerospike.client.metrics.MetricsPolicy;
@@ -94,6 +107,16 @@ public class Cluster implements Runnable, Closeable {
 
 	// IP translations.
 	protected final Map<String,String> ipMap;
+
+	// Source of seed hosts.
+	protected final SeedCandidateProvider seedCandidateProvider;
+
+	// Advertised address translation.
+	protected final AddressTranslator addressTranslator;
+
+	// Action when the address translator has no mapping.
+	protected final TranslationMissMode translationOnMiss;
+	private final Map<String,String> translationMisses;
 
 	// TLS connection policy.
 	public final TlsPolicy tlsPolicy;
@@ -180,10 +203,19 @@ public class Cluster implements Runnable, Closeable {
 	private volatile int invalidNodeCount;
 
 	// Interval in milliseconds between cluster tends.
-	private int tendInterval;
+	int tendInterval;
+
+	// Address that last passed peer validation, by host name and port.
+	final Map<String,InetAddress> validAddresses = new ConcurrentHashMap<>();
 
 	// Cluster tend counter
 	private int tendCount;
+
+	// Cluster view change counter passed to the address translator.
+	private int viewChange;
+
+	// True when the address translator overrides onClusterViewChanged.
+	final boolean notifyViewChange;
 
 	// Milliseconds between dynamic configuration check for file modifications.
 	public final int configInterval;
@@ -194,12 +226,20 @@ public class Cluster implements Runnable, Closeable {
 	// Has cluster instance been closed.
 	private AtomicBoolean closed;
 
+	// Has the address translator been closed.
+	private final AtomicBoolean translatorClosed = new AtomicBoolean();
+
 	// Tend thread variables.
 	private Thread tendThread;
 	protected volatile boolean tendValid;
+	private final Object tendSleep = new Object();
+	private boolean tendWake;
 
 	// Is threadPool shared with other client instances?
 	private final boolean sharedThreadPool;
+
+	// Periodic seed candidate refresh scheduler.
+	final SeedRefresher seedRefresher;
 
 	// Should use "services-alternate" instead of "services" in info request?
 	protected boolean useServicesAlternate;
@@ -239,164 +279,183 @@ public class Cluster implements Runnable, Closeable {
 		this.validateClusterName = policy.validateClusterName;
 		this.tlsPolicy = policy.tlsPolicy;
 		this.authMode = policy.authMode;
+		this.seedCandidateProvider = (policy.seedCandidateProvider != null)?
+			policy.seedCandidateProvider : new StaticSeedCandidateProvider(hosts);
+		this.addressTranslator = (policy.addressTranslator != null)?
+			policy.addressTranslator : new StaticMapAddressTranslator(policy.ipMap);
 
-		// Default TLS names when TLS enabled.
-		if (tlsPolicy != null) {
-			boolean useClusterName = clusterName != null && clusterName.length() > 0;
+		SeedRefresher refresher = null;
 
-			for (int i = 0; i < hosts.length; i++) {
-				Host host = hosts[i];
+		try {
+			this.notifyViewChange = overridesViewChange(addressTranslator);
+			this.translationOnMiss = (policy.translationOnMiss != null)?
+				policy.translationOnMiss : TranslationMissMode.PASS_THROUGH;
+			// The default translator is the legacy ipMap, which misses unmapped hosts by design.
+			this.translationMisses = (policy.addressTranslator != null)? new ConcurrentHashMap<>() : null;
 
-				if (host.tlsName == null) {
-					String tlsName = useClusterName ? clusterName : host.name;
-					hosts[i] = new Host(host.name, tlsName, host.port);
-				}
-			}
-		}
-		else {
-			if (authMode == AuthMode.EXTERNAL || authMode == AuthMode.PKI) {
+			this.seedRefresher = refresher = new SeedRefresher(seedCandidateProvider, policy, hosts, this::setSeeds);
+
+			if (tlsPolicy == null && (authMode == AuthMode.EXTERNAL || authMode == AuthMode.PKI)) {
 				throw new AerospikeException("TLS is required for authentication mode: " + authMode);
 			}
-		}
 
-		this.seeds = hosts;
-
-		if (policy.authMode == AuthMode.PKI) {
-			if (policy.password != null) {
-				throw new AerospikeException("Password authentication is disabled for PKI-only users");
+			if (policy.authMode == AuthMode.PKI) {
+				if (policy.password != null) {
+					throw new AerospikeException("Password authentication is disabled for PKI-only users");
+				}
+				this.authEnabled = true;
+				this.user = null;
 			}
-			this.authEnabled = true;
-			this.user = null;
-		}
-		else if (policy.user != null && policy.user.length() > 0) {
-			this.authEnabled = true;
-			this.user = Buffer.stringToUtf8(policy.user);
+			else if (policy.user != null && policy.user.length() > 0) {
+				this.authEnabled = true;
+				this.user = Buffer.stringToUtf8(policy.user);
 
-			// Only store clear text password if external authentication is used.
-			if (authMode != AuthMode.INTERNAL) {
-				this.password = Buffer.stringToUtf8(policy.password);
+				// Only store clear text password if external authentication is used.
+				if (authMode != AuthMode.INTERNAL) {
+					this.password = Buffer.stringToUtf8(policy.password);
+				}
+
+				String pass = policy.password;
+
+				if (pass == null)
+				{
+					pass = "";
+				}
+
+				pass = AdminCommand.hashPassword(pass);
+				this.passwordHash = Buffer.stringToUtf8(pass);
+			}
+			else {
+				this.authEnabled = false;
+				this.user = null;
 			}
 
-			String pass = policy.password;
+			minConnsPerNode = policy.minConnsPerNode;
+			maxConnsPerNode = policy.maxConnsPerNode;
 
-			if (pass == null)
-			{
-				pass = "";
+			if (minConnsPerNode > maxConnsPerNode) {
+				throw new AerospikeException("Invalid connection range: " + minConnsPerNode + " - " +  maxConnsPerNode);
 			}
 
-			pass = AdminCommand.hashPassword(pass);
-			this.passwordHash = Buffer.stringToUtf8(pass);
-		}
-		else {
-			this.authEnabled = false;
-			this.user = null;
-		}
+			asyncMinConnsPerNode = policy.asyncMinConnsPerNode;
+			asyncMaxConnsPerNode = (policy.asyncMaxConnsPerNode >= 0)? policy.asyncMaxConnsPerNode : policy.maxConnsPerNode;
 
-		minConnsPerNode = policy.minConnsPerNode;
-		maxConnsPerNode = policy.maxConnsPerNode;
+			if (asyncMinConnsPerNode > asyncMaxConnsPerNode) {
+				throw new AerospikeException("Invalid async connection range: " + asyncMinConnsPerNode + " - " +  asyncMaxConnsPerNode);
+			}
 
-		if (minConnsPerNode > maxConnsPerNode) {
-			throw new AerospikeException("Invalid connection range: " + minConnsPerNode + " - " +  maxConnsPerNode);
-		}
+			connPoolsPerNode = policy.connPoolsPerNode;
 
-		asyncMinConnsPerNode = policy.asyncMinConnsPerNode;
-		asyncMaxConnsPerNode = (policy.asyncMaxConnsPerNode >= 0)? policy.asyncMaxConnsPerNode : policy.maxConnsPerNode;
+			int configIntervalDuration = DEFAULT_CONFIG_INTERVAL_MS;
 
-		if (asyncMinConnsPerNode > asyncMaxConnsPerNode) {
-			throw new AerospikeException("Invalid async connection range: " + asyncMinConnsPerNode + " - " +  asyncMaxConnsPerNode);
-		}
-
-		connPoolsPerNode = policy.connPoolsPerNode;
-
-		int configIntervalDuration = DEFAULT_CONFIG_INTERVAL_MS;
-
-		if (client.getConfigProvider() != null) {
-			config = client.getConfigProvider().fetchConfiguration();
-			if (config != null) {
-				StaticConfiguration sConfig = config.getStaticConfiguration();
-				if (sConfig != null) {
-					StaticClientConfig staCC = sConfig.getStaticClientConfig();
-					if (staCC != null && staCC.configInterval != null) {
-						configIntervalDuration = staCC.configInterval.value;
+			if (client.getConfigProvider() != null) {
+				config = client.getConfigProvider().fetchConfiguration();
+				if (config != null) {
+					StaticConfiguration sConfig = config.getStaticConfiguration();
+					if (sConfig != null) {
+						StaticClientConfig staCC = sConfig.getStaticClientConfig();
+						if (staCC != null && staCC.configInterval != null) {
+							configIntervalDuration = staCC.configInterval.value;
+						}
 					}
 				}
 			}
-		}
-		this.configInterval = configIntervalDuration;
+			this.configInterval = configIntervalDuration;
 
-		applyCommonClientPolicyParameters(policy, true);
+			applyCommonClientPolicyParameters(policy, true);
 
-		closeTimeout = policy.closeTimeout;
-		ipMap = policy.ipMap;
-		keepAlive = policy.keepAlive;
+			closeTimeout = policy.closeTimeout;
+			ipMap = policy.ipMap;
+			keepAlive = policy.keepAlive;
 
-		if (policy.threadPool == null) {
-			threadPool = Executors.newCachedThreadPool(new ThreadDaemonFactory());
-		}
-		else {
-			threadPool = policy.threadPool;
-		}
-		sharedThreadPool = policy.sharedThreadPool;
-
-		nodesMap = new HashMap<String,Node>();
-		nodes = new Node[0];
-		partitionMap = new HashMap<String,Partitions>();
-		nodeIndex = new AtomicInteger();
-		replicaIndex = new AtomicInteger();
-		recoverCount = new AtomicInteger();
-		recoverQueue = new ConcurrentLinkedDeque<ConnectionRecover>();
-		closed = new AtomicBoolean();
-
-		eventLoops = policy.eventLoops;
-
-		if (eventLoops != null) {
-			EventLoop[] loops = eventLoops.getArray();
-
-			if (asyncMaxConnsPerNode < loops.length) {
-				throw new AerospikeException("asyncMaxConnsPerNode " + asyncMaxConnsPerNode +
-					" must be >= event loop count " + loops.length);
+			if (policy.threadPool == null) {
+				threadPool = Executors.newCachedThreadPool(new ThreadDaemonFactory());
 			}
-
-			eventState = new EventState[loops.length];
-
-			for (int i = 0; i < loops.length; i++) {
-				eventState[i] = loops[i].createState();
+			else {
+				threadPool = policy.threadPool;
 			}
+			sharedThreadPool = policy.sharedThreadPool;
 
-			if (policy.tlsPolicy != null) {
-				if (eventLoops instanceof NioEventLoops) {
-					throw new AerospikeException("TLS not supported in direct NIO event loops");
+			nodesMap = new HashMap<String,Node>();
+			nodes = new Node[0];
+			partitionMap = new HashMap<String,Partitions>();
+			nodeIndex = new AtomicInteger();
+			replicaIndex = new AtomicInteger();
+			recoverCount = new AtomicInteger();
+			recoverQueue = new ConcurrentLinkedDeque<ConnectionRecover>();
+			closed = new AtomicBoolean();
+
+			eventLoops = policy.eventLoops;
+
+			if (eventLoops != null) {
+				EventLoop[] loops = eventLoops.getArray();
+
+				if (asyncMaxConnsPerNode < loops.length) {
+					throw new AerospikeException("asyncMaxConnsPerNode " + asyncMaxConnsPerNode +
+						" must be >= event loop count " + loops.length);
 				}
 
-				if (policy.tlsPolicy.nettyContext != null) {
-					nettyTlsContext = policy.tlsPolicy.nettyContext;
+				eventState = new EventState[loops.length];
+
+				for (int i = 0; i < loops.length; i++) {
+					eventState[i] = loops[i].createState();
+				}
+
+				if (policy.tlsPolicy != null) {
+					if (eventLoops instanceof NioEventLoops) {
+						throw new AerospikeException("TLS not supported in direct NIO event loops");
+					}
+
+					if (policy.tlsPolicy.nettyContext != null) {
+						nettyTlsContext = policy.tlsPolicy.nettyContext;
+					}
+					else {
+						nettyTlsContext = new NettyTlsContext(policy.tlsPolicy);
+					}
 				}
 				else {
-					nettyTlsContext = new NettyTlsContext(policy.tlsPolicy);
+					nettyTlsContext = null;
 				}
 			}
 			else {
+				eventState = null;
 				nettyTlsContext = null;
 			}
-		}
-		else {
-			eventState = null;
-			nettyTlsContext = null;
-		}
 
-		if (policy.forceSingleNode) {
-			// Communicate with the first seed node only.
-			// Do not run cluster tend thread.
-			try {
-				forceSingleNode();
+			hosts = seedRefresher.discover();
+
+			// Default TLS names when TLS enabled.
+			if (tlsPolicy != null) {
+				defaultTlsNames(hosts);
 			}
-			catch (Throwable e) {
-				close();
-				throw e;
+
+			this.seeds = hosts;
+			seedRefresher.start();
+
+			if (policy.forceSingleNode) {
+				// Communicate with the first seed node only.
+				// Do not run cluster tend thread.
+				try {
+					forceSingleNode();
+				}
+				catch (Throwable e) {
+					close();
+					throw e;
+				}
+			}
+			else {
+				initTendThread(policy.failIfNotConnected);
 			}
 		}
-		else {
-			initTendThread(policy.failIfNotConnected);
+		catch (Throwable e) {
+			if (refresher != null) {
+				refresher.abort();
+			}
+			else {
+				SeedRefresher.closeProvider(seedCandidateProvider);
+			}
+			closeTranslator();
+			throw e;
 		}
 	}
 
@@ -414,6 +473,8 @@ public class Cluster implements Runnable, Closeable {
 			throw new AerospikeException("Dynamic config interval " + configInterval +
 				" must be greater or equal to the tend interval " + clientPolicy.tendInterval);
 		}
+
+		seedRefresher.validate(clientPolicy.tendInterval);
 
 		tendInterval = clientPolicy.tendInterval;
 		connectTimeout = clientPolicy.timeout;
@@ -473,6 +534,116 @@ public class Cluster implements Runnable, Closeable {
 				}
 			}
 		}
+	}
+
+	/**
+	 * Translate a server advertised address. The advertised TLS name is always kept.
+	 * Throw {@link AerospikeException.TranslationMiss} on a strict miss and {@link TranslatorFailure}
+	 * when the translator throws or returns null.
+	 */
+	final Host translateAddress(String nodeName, String tlsName, String host, int port) {
+		Endpoint.SourceList sourceList = useServicesAlternate?
+			Endpoint.SourceList.ALTERNATE : Endpoint.SourceList.STANDARD;
+
+		return translate(addressTranslator, translationOnMiss, new Endpoint(nodeName, tlsName, host, port, sourceList),
+			translationMisses);
+	}
+
+	static Host translate(AddressTranslator translator, Endpoint advertised) {
+		return translate(translator, TranslationMissMode.PASS_THROUGH, advertised);
+	}
+
+	static Host translate(AddressTranslator translator, TranslationMissMode onMiss, Endpoint advertised) {
+		return translate(translator, onMiss, advertised, null);
+	}
+
+	/**
+	 * Translate an advertised address. On a pass-through miss, warn once per node and advertised
+	 * address when {@code misses} is not null.
+	 */
+	private static Host translate(AddressTranslator translator, TranslationMissMode onMiss, Endpoint advertised,
+		Map<String,String> misses) {
+		Optional<Host> result;
+
+		try {
+			result = translator.translate(advertised);
+		}
+		catch (Throwable e) {
+			throw new TranslatorFailure("Address translator " + translatorName(translator) + " failed for " +
+				advertised + ": " + Util.getErrorMessage(e), e);
+		}
+
+		if (result == null) {
+			throw new TranslatorFailure("Address translator " + translatorName(translator) +
+				" returned null for " + advertised, null);
+		}
+
+		if (! result.isPresent() || ! isValidPort(result.get().port)) {
+			if (onMiss == TranslationMissMode.STRICT) {
+				throw new AerospikeException.TranslationMiss(advertised, translatorName(translator));
+			}
+
+			if (misses != null) {
+				String address = advertised.host + ':' + advertised.port;
+
+				if (! address.equals(misses.put(String.valueOf(advertised.nodeName), address)) && Log.warnEnabled()) {
+					Log.warn("Address translator " + translatorName(translator) + " has no mapping for node " +
+						advertised.nodeName + " advertised address " + address + " in the " +
+						(advertised.sourceList == Endpoint.SourceList.ALTERNATE ? "alternate" : "standard") +
+						" list. Connecting to the advertised address because translation.on_miss is pass_through");
+				}
+			}
+			return new Host(advertised.host, advertised.tlsName, advertised.port);
+		}
+
+		Host host = result.get();
+
+		if (! Objects.equals(host.tlsName, advertised.tlsName)) {
+			host = new Host(host.name, advertised.tlsName, host.port);
+		}
+		return host;
+	}
+
+	static boolean isValidPort(int port) {
+		return port >= 1 && port <= 65535;
+	}
+
+	final String translatorName() {
+		return translatorName(addressTranslator);
+	}
+
+	private static String translatorName(AddressTranslator translator) {
+		if (translator instanceof PassThroughAddressTranslator) {
+			return StaticTranslationConfig.PASS_THROUGH;
+		}
+		if (translator instanceof PortMapAddressTranslator) {
+			return StaticTranslationConfig.PORT_MAP;
+		}
+		return (translator instanceof StaticMapAddressTranslator)? StaticTranslationConfig.STATIC_MAP : translator.getClass().getName();
+	}
+
+	private void defaultTlsNames(Host[] hosts) {
+		boolean useClusterName = clusterName != null && clusterName.length() > 0;
+
+		for (int i = 0; i < hosts.length; i++) {
+			Host host = hosts[i];
+
+			if (host.tlsName == null) {
+				String tlsName = useClusterName ? clusterName : host.name;
+				hosts[i] = new Host(host.name, tlsName, host.port);
+			}
+		}
+	}
+
+	final void setSeeds(Host[] hosts) {
+		if (tlsPolicy != null) {
+			defaultTlsNames(hosts);
+		}
+		seeds = hosts;
+	}
+
+	final Host[] getSeeds() {
+		return seeds;
 	}
 
 	public void forceSingleNode() {
@@ -618,7 +789,33 @@ public class Cluster implements Runnable, Closeable {
 				}
 			}
 			// Sleep between polling intervals.
-			Util.sleep(tendInterval);
+			sleepTendInterval();
+		}
+		seedRefresher.close();
+		closeTranslator();
+	}
+
+	/**
+	 * Sleep for the tend interval or until interruptTendSleep() is called. The tend thread is not
+	 * interrupted for that, because an interrupt closes a connection made on a socket channel.
+	 */
+	private void sleepTendInterval() {
+		long end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(tendInterval);
+
+		synchronized (tendSleep) {
+			try {
+				while (! tendWake && tendValid) {
+					long remaining = end - System.nanoTime();
+
+					if (remaining <= 0) {
+						break;
+					}
+					TimeUnit.NANOSECONDS.timedWait(tendSleep, remaining);
+				}
+			}
+			catch (InterruptedException ie) {
+			}
+			tendWake = false;
 		}
 	}
 
@@ -628,6 +825,7 @@ public class Cluster implements Runnable, Closeable {
 	private final void tend(boolean failIfNotConnected, boolean isInit) {
 		// All node additions/deletions are performed in tend thread.
 		// Initialize tend iteration node statistics.
+		Node[] nodesBefore = nodes;
 		Peers peers = new Peers(nodes.length + 16);
 
 		// Clear node reference counts.
@@ -639,7 +837,13 @@ public class Cluster implements Runnable, Closeable {
 
 		// If active nodes don't exist, seed cluster.
 		if (nodes.length == 0) {
-			seedNode(peers, failIfNotConnected);
+			// Must copy array reference for copy on write semantics to work.
+			Host[] seedArray = seeds;
+
+			if (! isInit) {
+				seedRefresher.requestRefresh();
+			}
+			seedNode(seedArray, peers, failIfNotConnected);
 
 			// Abort cluster init if all peers of the seed are not reachable and failIfNotConnected is true.
 			if (isInit && failIfNotConnected && nodes.length == 1 && peers.getInvalidCount() > 0) {
@@ -650,6 +854,10 @@ public class Cluster implements Runnable, Closeable {
 			// Refresh all known nodes.
 			for (Node node : nodes) {
 				node.refresh(peers);
+			}
+
+			for (Node node : nodes) {
+				node.refreshAddress(peers);
 			}
 
 			// Refresh peers when necessary.
@@ -663,18 +871,25 @@ public class Cluster implements Runnable, Closeable {
 
 				// Handle nodes changes determined from refreshes.
 				findNodesToRemove(peers);
-
-				// Remove nodes in a batch.
-				if (peers.removeNodes.size() > 0) {
-					removeNodes(peers.removeNodes);
-				}
 			}
 
-			// Add peer nodes to cluster.
-			if (peers.nodes.size() > 0) {
+			// Remove nodes and add peer nodes in a batch.
+			boolean added = peers.nodes.size() > 0;
+
+			if (peers.nodesToRemove.size() > 0) {
+				removeNodes(peers);
+			}
+			else if (added) {
 				addNodes(peers.nodes);
+			}
+
+			if (added) {
 				refreshPeers(peers);
 			}
+		}
+
+		if (notifyViewChange && ! isInit && (nodes != nodesBefore || peers.addressChanged)) {
+			clusterViewChanged();
 		}
 
 		invalidNodeCount += peers.getInvalidCount();
@@ -752,12 +967,53 @@ public class Cluster implements Runnable, Closeable {
 			}
 		}
 
+		if (! isInit) {
+			seedRefresher.tend(tendCount, tendInterval);
+		}
+
 		processRecoverQueue();
 	}
 
-	private final boolean seedNode(Peers peers, boolean failIfNotConnected) {
-		// Must copy array reference for copy on write semantics to work.
-		Host[] seedArray = seeds;
+	private static boolean overridesViewChange(AddressTranslator translator) {
+		try {
+			return translator.getClass().getMethod("onClusterViewChanged", int.class).getDeclaringClass() !=
+				AddressTranslator.class;
+		}
+		catch (NoSuchMethodException e) {
+			return false;
+		}
+	}
+
+	private void closeTranslator() {
+		if (! translatorClosed.compareAndSet(false, true)) {
+			return;
+		}
+
+		try {
+			addressTranslator.close();
+		}
+		catch (Throwable e) {
+			if (Log.warnEnabled()) {
+				Log.warn("Address translator " + translatorName() + " close failed: " + Util.getErrorMessage(e));
+			}
+		}
+	}
+
+	private void clusterViewChanged() {
+		viewChange++;
+
+		try {
+			addressTranslator.onClusterViewChanged(viewChange);
+		}
+		catch (Throwable e) {
+			if (Log.warnEnabled()) {
+				Log.warn("Address translator " + translatorName() + " onClusterViewChanged failed: " +
+					Util.getErrorMessage(e));
+			}
+		}
+	}
+
+	private final boolean seedNode(Host[] seedArray, Peers peers, boolean failIfNotConnected) {
 		Throwable[] exceptions = null;
 		NodeValidator nv = new NodeValidator();
 
@@ -775,7 +1031,7 @@ public class Cluster implements Runnable, Closeable {
 			catch (Throwable e) {
 				peers.fail(seed);
 
-				if (seed.tlsName != null && tlsPolicy == null) {
+				if (seed.tlsName != null && seed.tlsName.length() > 0 && tlsPolicy == null) {
 					// Fail immediately for known configuration errors like this.
 					throw new AerospikeException.Connection("Seed host tlsName '" + seed.tlsName +
 						"' defined but client tlsPolicy not enabled", e);
@@ -788,7 +1044,13 @@ public class Cluster implements Runnable, Closeable {
 					}
 					exceptions[i] = e;
 				}
-				else {
+
+				if (isSeedRejected(e)) {
+					if (Log.warnEnabled()) {
+						Log.warn("Seed " + seed + " failed: " + e.getMessage());
+					}
+				}
+				else if (! failIfNotConnected) {
 					if (Log.warnEnabled()) {
 						Log.warn("Seed " + seed + " failed: " + Util.getErrorMessage(e));
 					}
@@ -806,6 +1068,14 @@ public class Cluster implements Runnable, Closeable {
 		}
 
 		if (failIfNotConnected) {
+			if (exceptions != null) {
+				for (Throwable ex : exceptions) {
+					if (isSeedRejected(ex)) {
+						throw (AerospikeException)ex;
+					}
+				}
+			}
+
 			StringBuilder sb = new StringBuilder(500);
 			sb.append("Failed to connect to ["+ seedArray.length +"] host(s): ");
 			sb.append(System.lineSeparator());
@@ -824,6 +1094,14 @@ public class Cluster implements Runnable, Closeable {
 			throw new AerospikeException.Connection(sb.toString());
 		}
 		return false;
+	}
+
+	/**
+	 * Return true if the seed answered but cannot be used: its advertised address has no translation
+	 * under strict on_miss, or it has no alternate address.
+	 */
+	private static boolean isSeedRejected(Throwable e) {
+		return e instanceof AerospikeException.TranslationMiss || e instanceof AerospikeException.AlternateAddressMissing;
 	}
 
 	private void addSeedAndPeers(Node seed, Peers peers) {
@@ -858,11 +1136,16 @@ public class Cluster implements Runnable, Closeable {
 				node.refreshPeers(peers);
 			}
 
-			if (peers.nodes.size() > 0) {
-				// Add new peer nodes to cluster.
+			boolean added = peers.nodes.size() > 0;
+
+			if (peers.nodesToRemove.size() > 0) {
+				removeNodes(peers);
+			}
+			else if (added) {
 				addNodes(peers.nodes);
 			}
-			else {
+
+			if (! added) {
 				break;
 			}
 		}
@@ -876,12 +1159,11 @@ public class Cluster implements Runnable, Closeable {
 
 	private final void findNodesToRemove(Peers peers) {
 		int refreshCount = peers.refreshCount;
-		HashSet<Node> removeNodes = peers.removeNodes;
 
 		for (Node node : nodes) {
 			if (! node.isActive()) {
 				// Inactive nodes must be removed.
-				removeNodes.add(node);
+				peers.removeNode(node);
 				continue;
 			}
 
@@ -889,7 +1171,7 @@ public class Cluster implements Runnable, Closeable {
 				// All node info requests failed and this node had 5 consecutive failures.
 				// Remove node.  If no nodes are left, seeds will be tried in next cluster
 				// tend iteration.
-				removeNodes.add(node);
+				peers.removeNode(node);
 				continue;
 			}
 
@@ -901,12 +1183,12 @@ public class Cluster implements Runnable, Closeable {
 					if (! findNodeInPartitionMap(node)) {
 						// Node doesn't have any partitions mapped to it.
 						// There is no point in keeping it in the cluster.
-						removeNodes.add(node);
+						peers.removeNode(node);
 					}
 				}
-				else {
-					// Node not responding. Remove it.
-					removeNodes.add(node);
+				else if (! node.hasMoveCandidate()) {
+					// Node not responding and cannot move to another address of its hostname. Remove it.
+					peers.removeNode(node);
 				}
 			}
 		}
@@ -987,15 +1269,23 @@ public class Cluster implements Runnable, Closeable {
 		nodesMap.put(node.getName(), node);
 	}
 
-	private final void removeNodes(HashSet<Node> nodesToRemove) {
+	/**
+	 * Remove nodes and add the peer nodes that replace them in the same copy, so the nodes array never
+	 * holds a node and its replacement.
+	 */
+	private final void removeNodes(Peers peers) {
+		Set<Node> nodesToRemove = peers.nodesToRemove;
+
 		// There is no need to delete nodes from partitionWriteMap because the nodes
 		// have already been set to inactive. Further connection requests will result
 		// in an exception and a different node will be tried.
 
 		// Cleanup node resources.
 		for (Node node : nodesToRemove) {
-			// Remove node from map.
-			nodesMap.remove(node.getName());
+			// Remove node from map unless a replacement node already took its name.
+			if (nodesMap.get(node.getName()) == node) {
+				nodesMap.remove(node.getName());
+			}
 
 			synchronized(metricsLock) {
 				if (metricsEnabled) {
@@ -1012,18 +1302,21 @@ public class Cluster implements Runnable, Closeable {
 		}
 
 		// Remove all nodes at once to avoid copying entire array multiple times.
-		removeNodesCopy(nodesToRemove);
+		removeNodesCopy(nodesToRemove, peers.nodes);
+		peers.removeNodes.clear();
+		nodesToRemove.clear();
 	}
 
 	/**
-	 * Remove nodes using copy on write semantics.
+	 * Remove nodes and add nodes using copy on write semantics.
 	 */
-	private final void removeNodesCopy(HashSet<Node> nodesToRemove) {
+	private final void removeNodesCopy(Set<Node> nodesToRemove, HashMap<String,Node> nodesToAdd) {
 		// Create temporary nodes array.
 		// Since nodes are only marked for deletion using node references in the nodes array,
 		// and the tend thread is the only thread modifying nodes, we are guaranteed that nodes
 		// in nodesToRemove exist.  Therefore, we know the final array size.
-		Node[] nodeArray = new Node[nodes.length - nodesToRemove.size()];
+		int expected = nodes.length - nodesToRemove.size();
+		Node[] nodeArray = new Node[expected + nodesToAdd.size()];
 		int count = 0;
 
 		// Add nodes that are not in remove list.
@@ -1039,10 +1332,17 @@ public class Cluster implements Runnable, Closeable {
 		}
 
 		// Do sanity check to make sure assumptions are correct.
+		if (count < expected && Log.warnEnabled()) {
+			Log.warn("Node remove mismatch. Expected " + expected + " Received " + count);
+		}
+
+		// Add new nodes.
+		for (Node node : nodesToAdd.values()) {
+			nodeArray[count++] = node;
+			addNode(node);
+		}
+
 		if (count < nodeArray.length) {
-			if (Log.warnEnabled()) {
-				Log.warn("Node remove mismatch. Expected " + nodeArray.length + " Received " + count);
-			}
 			// Resize array.
 			Node[] nodeArray2 = new Node[count];
 			System.arraycopy(nodeArray, 0, nodeArray2, 0, count);
@@ -1182,23 +1482,34 @@ public class Cluster implements Runnable, Closeable {
 		ConfigurationProvider provider = client.getConfigProvider();
 
 		if (provider == null) {
-			provider = YamlConfigProvider.getConfigProvider(configPath);
-
-			if (provider == null) {
-				// Failed to read configuration file. Warning was already logged.
+			try {
+				provider = new YamlConfigProvider(configPath);
+			}
+			catch (Exception e) {
+				if (Log.warnEnabled()) {
+					Log.warn(e.getMessage());
+				}
 				return;
 			}
 
 			client.setConfigProvider(provider);
+
+			try {
+				client.mergePoliciesWithConfig();
+			}
+			catch (AerospikeException ae) {
+				client.setConfigProvider(null);
+				throw ae;
+			}
 		}
 		else {
 			if (!provider.loadConfiguration()) {
 				return;
 			}
+			client.mergePoliciesWithConfig();
 		}
 
 		config = provider.fetchConfiguration();
-		client.mergePoliciesWithConfig();
 		applyCommonClientPolicyParameters(client.getClientPolicy(), false);
 
 		synchronized(metricsLock) {
@@ -1465,8 +1776,11 @@ public class Cluster implements Runnable, Closeable {
 	}
 
 	public final void interruptTendSleep() {
-		// Interrupt tendThread's sleep(), so node refreshes will be performed sooner.
-		tendThread.interrupt();
+		// Wake tendThread's sleep, so node refreshes will be performed sooner.
+		synchronized (tendSleep) {
+			tendWake = true;
+			tendSleep.notifyAll();
+		}
 	}
 
 	public final void printPartitionMap() {
@@ -1694,9 +2008,23 @@ public class Cluster implements Runnable, Closeable {
 			return;
 		}
 
+		// The tend thread closes the seed provider and address translator on exit, so close them here
+		// only if it never ran.
+		// A discovery thread is stopped here, so close waits for its refresh in flight.
+		boolean tendRunning = tendThread != null && tendThread.isAlive();
+
 		// Stop cluster tend thread.
 		tendValid = false;
 		tendThread.interrupt();
+
+		if (! tendRunning || seedRefresher.isThreaded()) {
+			seedRefresher.close();
+		}
+
+		if (! tendRunning) {
+			closeTranslator();
+		}
+		validAddresses.clear();
 
 		if (! sharedThreadPool) {
 			// Shutdown synchronous thread pool.
@@ -1804,5 +2132,16 @@ public class Cluster implements Runnable, Closeable {
 	private synchronized void notifyAsyncComplete() {
 		asyncComplete = true;
 		super.notify();
+	}
+
+	/**
+	 * The address translator threw or returned null. The address is skipped like a strict miss.
+	 */
+	static final class TranslatorFailure extends AerospikeException {
+		private static final long serialVersionUID = 1L;
+
+		TranslatorFailure(String message, Throwable e) {
+			super(message, e);
+		}
 	}
 }
