@@ -20,6 +20,7 @@ import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
+import static org.junit.Assume.assumeTrue;
 
 import java.io.OutputStream;
 import java.net.InetAddress;
@@ -33,11 +34,13 @@ import org.junit.Before;
 import org.junit.Test;
 
 import com.aerospike.client.command.Command;
+import com.aerospike.client.command.RecordParser;
 
 public class ConnectionReadDeadlineTest {
 	private static final int LENGTH = 20;
 	private static final int BYTE_DELAY_MS = 50;
 	private static final int SOCKET_TIMEOUT_MS = 30000;
+	private static final int TOTAL_TIMEOUT_MS = 300;
 
 	private ServerSocket server;
 	private Thread sender;
@@ -83,7 +86,7 @@ public class ConnectionReadDeadlineTest {
 		long deadline = begin + TimeUnit.MILLISECONDS.toNanos(300);
 
 		try {
-			conn.readFully(buffer, LENGTH, Command.STATE_READ_DETAIL, deadline, SOCKET_TIMEOUT_MS);
+			conn.readFully(buffer, LENGTH, Command.STATE_READ_DETAIL, SOCKET_TIMEOUT_MS, TOTAL_TIMEOUT_MS, deadline);
 			fail("Expected ReadTimeout");
 		}
 		catch (Connection.ReadTimeout rt) {
@@ -104,7 +107,7 @@ public class ConnectionReadDeadlineTest {
 		long deadline = begin + TimeUnit.MILLISECONDS.toNanos(300);
 
 		try {
-			conn.readFully(buffer, LENGTH, Command.STATE_READ_DETAIL, deadline, 0);
+			conn.readFully(buffer, LENGTH, Command.STATE_READ_DETAIL, 0, TOTAL_TIMEOUT_MS, deadline);
 			fail("Expected ReadTimeout");
 		}
 		catch (Connection.ReadTimeout rt) {
@@ -118,7 +121,7 @@ public class ConnectionReadDeadlineTest {
 		byte[] buffer = new byte[LENGTH];
 
 		try {
-			conn.readFully(buffer, LENGTH, Command.STATE_READ_HEADER, System.nanoTime() - 1, SOCKET_TIMEOUT_MS);
+			conn.readFully(buffer, LENGTH, Command.STATE_READ_HEADER, SOCKET_TIMEOUT_MS, TOTAL_TIMEOUT_MS, System.nanoTime() - 1);
 			fail("Expected ReadTimeout");
 		}
 		catch (Connection.ReadTimeout rt) {
@@ -128,9 +131,9 @@ public class ConnectionReadDeadlineTest {
 	}
 
 	@Test
-	public void zeroDeadlineReadsAllBytes() throws Exception {
+	public void zeroTotalTimeoutReadsAllBytes() throws Exception {
 		byte[] buffer = new byte[LENGTH];
-		conn.readFully(buffer, LENGTH, Command.STATE_READ_DETAIL, 0, SOCKET_TIMEOUT_MS);
+		conn.readFully(buffer, LENGTH, Command.STATE_READ_DETAIL, SOCKET_TIMEOUT_MS, 0, 0);
 
 		byte[] expected = new byte[LENGTH];
 
@@ -138,5 +141,40 @@ public class ConnectionReadDeadlineTest {
 			expected[i] = (byte)i;
 		}
 		assertArrayEquals(expected, buffer);
+	}
+
+	@Test
+	public void zeroDeadlineIsEnforcedWhenTotalTimeoutSet() throws Exception {
+		// System.nanoTime() may be negative, so a real deadline can be exactly zero.
+		assumeTrue(System.nanoTime() > 0);
+
+		try {
+			conn.readFully(new byte[LENGTH], LENGTH, Command.STATE_READ_DETAIL, SOCKET_TIMEOUT_MS, TOTAL_TIMEOUT_MS, 0);
+			fail("Expected ReadTimeout");
+		}
+		catch (Connection.ReadTimeout rt) {
+			assertEquals(0, rt.offset);
+		}
+	}
+
+	@Test
+	public void deadlineIgnoredWhenTotalTimeoutZero() throws Exception {
+		byte[] buffer = new byte[LENGTH];
+		conn.readFully(buffer, LENGTH, Command.STATE_READ_DETAIL, SOCKET_TIMEOUT_MS, 0, System.nanoTime() - 1);
+		assertEquals(LENGTH - 1, buffer[LENGTH - 1]);
+	}
+
+	@Test
+	public void recordParserEnforcesZeroDeadline() throws Exception {
+		assumeTrue(System.nanoTime() > 0);
+
+		try {
+			new RecordParser(conn, new byte[LENGTH], SOCKET_TIMEOUT_MS, TOTAL_TIMEOUT_MS, 0);
+			fail("Expected ReadTimeout");
+		}
+		catch (Connection.ReadTimeout rt) {
+			assertEquals(Command.STATE_READ_HEADER, rt.state);
+			assertEquals(0, rt.offset);
+		}
 	}
 }
