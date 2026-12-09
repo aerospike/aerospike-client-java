@@ -43,7 +43,7 @@ public final class TxnAddKeys extends SyncWriteCommand {
 
 	@Override
 	protected void parseResult(Node node, Connection conn) throws IOException {
-		RecordParser rp = new RecordParser(conn, dataBuffer, socketTimeout, totalTimeout, deadline);
+		RecordParser rp = new RecordParser(conn, dataBuffer, socketTimeout, policy.totalTimeout, deadline);
 		rp.parseTranDeadline(txn);
 		if (node.areMetricsEnabled()) {
 			node.addBytesIn(namespace, rp.bytesIn);
