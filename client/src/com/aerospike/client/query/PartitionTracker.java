@@ -256,6 +256,13 @@ public final class PartitionTracker {
 		}
 	}
 
+	/**
+	 * Return System.nanoTime() deadline derived from totalTimeout or zero if totalTimeout is zero.
+	 */
+	public long getDeadline() {
+		return deadline;
+	}
+
 	public void setSleepBetweenRetries(int sleepBetweenRetries) {
 		this.sleepBetweenRetries = sleepBetweenRetries;
 	}

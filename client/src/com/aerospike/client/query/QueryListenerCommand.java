@@ -54,6 +54,8 @@ public final class QueryListenerCommand extends MultiCommand {
 
 	@Override
 	public void execute() {
+		setDeadline(tracker.getDeadline());
+
 		try {
 			executeCommand();
 		}

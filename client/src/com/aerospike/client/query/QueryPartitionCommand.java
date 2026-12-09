@@ -57,6 +57,8 @@ public final class QueryPartitionCommand extends MultiCommand {
 
 	@Override
 	public void execute() {
+		setDeadline(tracker.getDeadline());
+
 		try {
 			executeCommand();
 		}
