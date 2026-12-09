@@ -120,7 +120,7 @@ public abstract class MultiCommand extends SyncCommand {
 		while (true) {
 			// Read header
 			byte[] protoBuf = new byte[8];
-			conn.readFully(protoBuf, 8, Command.STATE_READ_HEADER, deadline, socketTimeout);
+			conn.readFully(protoBuf, 8, Command.STATE_READ_HEADER, socketTimeout, totalTimeout, deadline);
 			bytesIn += 8;
 
 			long proto = Buffer.bytesToLong(protoBuf, 0);
@@ -144,7 +144,7 @@ public abstract class MultiCommand extends SyncCommand {
 
 			// Read remaining message bytes in group.
 			try {
-				conn.readFully(buf, size, Command.STATE_READ_DETAIL, deadline, socketTimeout);
+				conn.readFully(buf, size, Command.STATE_READ_DETAIL, socketTimeout, totalTimeout, deadline);
 				bytesIn += size;
 				if (node.areMetricsEnabled()) {
 					node.addBytesIn(namespace, bytesIn);
