@@ -35,6 +35,7 @@ import com.aerospike.client.Log.Level;
 import com.aerospike.client.async.EventLoopType;
 import com.aerospike.client.cluster.Node;
 import com.aerospike.client.cluster.Partitions;
+import com.aerospike.client.discovery.TranslationMissMode;
 import com.aerospike.client.policy.AuthMode;
 import com.aerospike.client.policy.ClientPolicy;
 import com.aerospike.client.policy.Policy;
@@ -62,6 +63,9 @@ public class Args {
 	public boolean hasTtl;
 	public boolean scMode;
 	public Version serverVersion;
+	public String discoveryProvider;
+	public String translationProvider;
+	public TranslationMissMode onMiss = TranslationMissMode.PASS_THROUGH;
 
 	public Args() {
 		host = "127.0.0.1";
@@ -135,6 +139,15 @@ public class Args {
 					"Set read and write totalTimeout in milliseconds\n" +
 					"for single record and batch commands."
 					);
+
+			options.addOption(null, "discovery-provider", true, "Seed candidate provider name");
+			options.addOption(null, "translation-provider", true, "Address translator name");
+			options.addOption(null, "on-miss", true,
+					"Behavior when the address translator has no mapping\n" +
+					"Values: pass_through, strict\n" +
+					"Default: pass_through"
+					);
+			options.addOption(null, "use-services-alternate", false, "Use alternate service addresses");
 
 			options.addOption("d", "debug", false, "Run in debug mode.");
 			options.addOption("u", "usage", false, "Print usage.");
@@ -220,6 +233,22 @@ public class Args {
 				totalTimeout = Integer.parseInt(cl.getOptionValue("totalTimeout"));;
 			}
 
+			if (cl.hasOption("discovery-provider")) {
+				discoveryProvider = cl.getOptionValue("discovery-provider");
+			}
+
+			if (cl.hasOption("translation-provider")) {
+				translationProvider = cl.getOptionValue("translation-provider");
+			}
+
+			if (cl.hasOption("on-miss")) {
+				onMiss = parseOnMiss(cl.getOptionValue("on-miss"));
+			}
+
+			if (cl.hasOption("use-services-alternate")) {
+				useServicesAlternate = true;
+			}
+
 			if (cl.hasOption("d")) {
 				Log.setLevel(Level.DEBUG);
 			}
@@ -243,6 +272,18 @@ public class Args {
 		p.batchPolicyDefault.totalTimeout = totalTimeout;
 		p.batchParentPolicyWriteDefault.socketTimeout = socketTimeout;
 		p.batchParentPolicyWriteDefault.totalTimeout = totalTimeout;
+		p.translationOnMiss = onMiss;
+	}
+
+	private static TranslationMissMode parseOnMiss(String value) {
+		switch (value) {
+		case "pass_through":
+			return TranslationMissMode.PASS_THROUGH;
+		case "strict":
+			return TranslationMissMode.STRICT;
+		default:
+			throw new IllegalArgumentException("Invalid on-miss: " + value);
+		}
 	}
 
 	private static void logUsage(Options options) {
