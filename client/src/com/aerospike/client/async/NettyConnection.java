@@ -31,6 +31,8 @@ public final class NettyConnection extends AsyncConnection {
 
 	final SocketChannel channel;
 	boolean responded;
+	boolean tls13;
+	boolean confirm;
 
 	/**
 	 * Construct Aerospike channel wrapper from netty channel.

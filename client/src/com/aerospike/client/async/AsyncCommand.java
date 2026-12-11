@@ -46,6 +46,8 @@ public abstract class AsyncCommand extends Command {
 	static final int COMMAND_READ_HEADER = 10;
 	static final int COMMAND_READ_BODY = 11;
 	static final int COMPLETE = 12;
+	static final int CONFIRM_WRITE = 13;
+	static final int CONFIRM_READ = 14;
 
 	Policy policy;
 	String namespace;

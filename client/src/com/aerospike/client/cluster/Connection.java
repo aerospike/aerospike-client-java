@@ -40,6 +40,7 @@ import java.util.regex.Pattern;
 import javax.naming.directory.Attribute;
 import javax.naming.ldap.LdapName;
 import javax.naming.ldap.Rdn;
+import javax.net.ssl.SSLSession;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
 import javax.security.auth.x500.X500Principal;
@@ -75,6 +76,8 @@ public final class Connection implements Closeable {
 	boolean pooled;
 	boolean received;
 	boolean responded;
+	boolean tls13;
+	boolean confirm;
 
 	public Connection(InetSocketAddress address, int timeoutMillis) throws AerospikeException.Connection {
 		this(address, timeoutMillis, null, null);
@@ -160,6 +163,7 @@ public final class Connection implements Closeable {
 				configureTls(policy, sslSocket);
 				sslSocket.connect(address, timeoutMillis);
 				startTls(policy, tlsName, sslSocket);
+				setTlsSession(sslSocket.getSession());
 
 				in = socket.getInputStream();
 				out = socket.getOutputStream();
@@ -241,6 +245,7 @@ public final class Connection implements Closeable {
 				socket = sslSocket;
 				configureTls(policy, sslSocket);
 				startTls(policy, tlsName, sslSocket);
+				setTlsSession(sslSocket.getSession());
 
 				in = socket.getInputStream();
 				out = socket.getOutputStream();
@@ -269,6 +274,28 @@ public final class Connection implements Closeable {
 		}
 
 		sslSocket.setUseClientMode(true);
+	}
+
+	private void setTlsSession(SSLSession session) {
+		tls13 = isTls13(session);
+		confirm = needsConfirmation(session);
+	}
+
+	/**
+	 * Return true if the session negotiated TLS 1.3. For internal use only.
+	 */
+	public static boolean isTls13(SSLSession session) {
+		return "TLSv1.3".equals(session.getProtocol());
+	}
+
+	/**
+	 * Return true if a new connection with this session is confirmed with one info request before
+	 * a command uses it, when no login follows on the connection. A TLS 1.3 server verifies the
+	 * client certificate after the client's handshake is complete, so a refused certificate is
+	 * reported only on the first read. For internal use only.
+	 */
+	public static boolean needsConfirmation(SSLSession session) {
+		return isTls13(session) && session.getLocalCertificates() != null;
 	}
 
 	private static void startTls(TlsPolicy policy, String tlsName, SSLSocket sslSocket) throws Exception {

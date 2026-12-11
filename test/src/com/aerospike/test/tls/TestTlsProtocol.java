@@ -34,12 +34,14 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyStore;
 import java.security.cert.CertificateException;
 import java.security.cert.X509Certificate;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -99,6 +101,7 @@ public class TestTlsProtocol extends TestBase {
 	private static final int TIMEOUT = 5000;
 
 	private static SSLContext clientContext;
+	private static SSLContext noCertificateContext;
 	private static KeyStore keyStore;
 	private static final char[] password = "password".toCharArray();
 
@@ -138,6 +141,8 @@ public class TestTlsProtocol extends TestBase {
 		trust.init(keyStore);
 		clientContext = SSLContext.getInstance("TLS");
 		clientContext.init(keyManagers(), trust.getTrustManagers(), null);
+		noCertificateContext = SSLContext.getInstance("TLS");
+		noCertificateContext.init(null, trust.getTrustManagers(), null);
 	}
 
 	@After
@@ -254,6 +259,7 @@ public class TestTlsProtocol extends TestBase {
 			fail("Write succeeded although every connection was rejected");
 		}
 		catch (AerospikeException.Connection ae) {
+			assertTrue(causes(ae), ae.getMessage().contains("TLS connection not confirmed"));
 			assertRejected(ae, listener, 3);
 		}
 	}
@@ -372,6 +378,167 @@ public class TestTlsProtocol extends TestBase {
 		assertEquals(1, listener.garbled.get());
 	}
 
+	@Test
+	public void confirmsNewTls13ConnectionSync() throws Exception {
+		Listener listener = listener(TLS13);
+		AerospikeClient client = client(listener, tlsPolicy(), false);
+		putGet(client, "confirm13");
+		assertFirstRequests(listener, "info:node", "msg");
+	}
+
+	@Test
+	public void confirmsNewTls13ConnectionNetty() throws Exception {
+		Listener listener = listener(TLS13);
+		AerospikeClient client = client(listener, tlsPolicy(), true);
+		putAsync(client, "confirm13netty");
+		assertFirstRequests(listener, "info:node", "msg");
+	}
+
+	@Test
+	public void noConfirmationOverTls12Sync() throws Exception {
+		Listener listener = listener(TLS12);
+		AerospikeClient client = client(listener, tlsPolicy(), false);
+		putGet(client, "noconfirm12");
+		assertFirstRequests(listener, "msg");
+	}
+
+	@Test
+	public void noConfirmationOverTls12Netty() throws Exception {
+		Listener listener = listener(TLS12);
+		AerospikeClient client = client(listener, tlsPolicy(), true);
+		putAsync(client, "noconfirm12netty");
+		assertFirstRequests(listener, "msg");
+	}
+
+	@Test
+	public void noConfirmationWithoutCertificateSync() throws Exception {
+		Listener listener = listener(TLS13);
+		listener.needClientAuth = false;
+		AerospikeClient client = client(listener, tlsPolicyWithoutCertificate(), false);
+		putGet(client, "nocert13");
+		assertFirstRequests(listener, "msg");
+	}
+
+	@Test
+	public void noConfirmationWithoutCertificateNetty() throws Exception {
+		Listener listener = listener(TLS13);
+		listener.needClientAuth = false;
+		AerospikeClient client = client(listener, tlsPolicyWithoutCertificate(), true);
+		putAsync(client, "nocert13netty");
+		assertFirstRequests(listener, "msg");
+	}
+
+	@Test
+	public void noConfirmationWhenLoginFollowsSync() throws Exception {
+		Listener listener = listener(TLS13);
+		listener.security = true;
+		AerospikeClient client = client(listener, tlsPolicy(), false, "tls-user", "tls-password");
+		putGet(client, "login13");
+		assertFirstRequests(listener, "admin:" + Listener.AUTHENTICATE, "msg");
+	}
+
+	@Test
+	public void noConfirmationWhenLoginFollowsNetty() throws Exception {
+		Listener listener = listener(TLS13);
+		listener.security = true;
+		AerospikeClient client = client(listener, tlsPolicy(), true, "tls-user", "tls-password");
+		putAsync(client, "login13netty");
+		assertFirstRequests(listener, "admin:" + Listener.AUTHENTICATE, "msg");
+	}
+
+	@Test
+	public void refusalOnFirstReadWithoutCertificateIsNotInDoubtSync() throws Exception {
+		Listener listener = listener(TLS13);
+		listener.needClientAuth = false;
+		AerospikeClient client = client(listener, tlsPolicyWithoutCertificate(), false);
+		listener.needClientAuth = true;
+
+		try {
+			client.put(writePolicy(2), new Key(args.namespace, args.set, "firstread13"), new Bin("v", 1));
+			fail("Write succeeded although every connection was refused");
+		}
+		catch (AerospikeException.Connection ae) {
+			assertRefusedOnFirstRead(ae, listener);
+		}
+	}
+
+	@Test
+	public void refusalOnFirstReadWithoutCertificateIsNotInDoubtNetty() throws Exception {
+		Listener listener = listener(TLS13);
+		listener.needClientAuth = false;
+		AerospikeClient client = client(listener, tlsPolicyWithoutCertificate(), true);
+		listener.needClientAuth = true;
+
+		try {
+			putAsync(client, writePolicy(2), new Key(args.namespace, args.set, "firstread13netty"));
+			fail("Write succeeded although every connection was refused");
+		}
+		catch (AerospikeException.Connection ae) {
+			assertRefusedOnFirstRead(ae, listener);
+		}
+	}
+
+	@Test
+	public void sslErrorOnFirstReadOverTls12IsInDoubtSync() throws Exception {
+		Listener listener = listener(TLS12);
+		AerospikeClient client = client(listener, tlsPolicy(), false);
+		listener.garbleUnanswered.set(true);
+
+		try {
+			client.put(writePolicy(0), new Key(args.namespace, args.set, "garble12"), new Bin("v", 1));
+			fail("Write succeeded on a corrupted TLS stream");
+		}
+		catch (AerospikeException.Connection ae) {
+			assertTrue(ae.getInDoubt());
+			assertTrue(causes(ae), hasCause(ae, SSLException.class));
+		}
+		assertEquals(1, listener.garbled.get());
+	}
+
+	@Test
+	public void sslErrorOnFirstReadOverTls12IsInDoubtNetty() throws Exception {
+		Listener listener = listener(TLS12);
+		AerospikeClient client = client(listener, tlsPolicy(), true);
+		listener.garbleUnanswered.set(true);
+
+		try {
+			putAsync(client, writePolicy(0), new Key(args.namespace, args.set, "garble12netty"));
+			fail("Write succeeded on a corrupted TLS stream");
+		}
+		catch (AerospikeException ae) {
+			assertTrue(ae.getInDoubt());
+			assertTrue(causes(ae), hasCause(ae, SSLException.class));
+		}
+		assertEquals(1, listener.garbled.get());
+	}
+
+	/**
+	 * Assert that a command connection began with the expected requests, and that none began with
+	 * a command or a confirmation otherwise. The tend connection begins with its own requests.
+	 */
+	private static void assertFirstRequests(Listener listener, String... expected) {
+		List<String> want = Arrays.asList(expected);
+		boolean found = false;
+
+		for (List<String> log : listener.requests) {
+			if (log.size() >= want.size() && log.subList(0, want.size()).equals(want)) {
+				found = true;
+			}
+			else if (log.size() > 0 && (log.get(0).equals("msg") || log.get(0).equals("info:node"))) {
+				fail("Connection began with " + log + ", expected " + want + ": " + listener.requests);
+			}
+		}
+		assertTrue("No connection began with " + want + ": " + listener.requests, found);
+	}
+
+	private static void assertRefusedOnFirstRead(AerospikeException ae, Listener listener) throws InterruptedException {
+		System.out.println("TLS-FIRST-READ " + causes(ae));
+		assertFalse(ae.getInDoubt());
+		assertTrue(causes(ae), hasCause(ae, SSLException.class));
+		assertEquals(3, ae.getIteration());
+		assertTrue(listener.waitHandshakeFailures(3));
+	}
+
 	private void assertRejected(AerospikeException ae, Listener listener, int attempts) throws InterruptedException {
 		assertFalse(ae.getInDoubt());
 		assertTrue(causes(ae), hasCause(ae, SSLException.class));
@@ -421,9 +588,13 @@ public class TestTlsProtocol extends TestBase {
 	}
 
 	private AerospikeClient client(Listener listener, TlsPolicy tlsPolicy, boolean netty) {
+		return client(listener, tlsPolicy, netty, args.user, args.password);
+	}
+
+	private AerospikeClient client(Listener listener, TlsPolicy tlsPolicy, boolean netty, String user, String password) {
 		ClientPolicy policy = new ClientPolicy();
-		policy.user = args.user;
-		policy.password = args.password;
+		policy.user = user;
+		policy.password = password;
 		policy.authMode = args.authMode;
 		policy.tlsPolicy = tlsPolicy;
 		policy.timeout = TIMEOUT;
@@ -449,6 +620,12 @@ public class TestTlsProtocol extends TestBase {
 		if (protocols.length > 0) {
 			policy.protocols = protocols;
 		}
+		return policy;
+	}
+
+	private static TlsPolicy tlsPolicyWithoutCertificate() {
+		TlsPolicy policy = new TlsPolicy();
+		policy.context = noCertificateContext;
 		return policy;
 	}
 
@@ -519,14 +696,22 @@ public class TestTlsProtocol extends TestBase {
 	 * connection prevents session resumption, so every connection runs a full handshake.
 	 */
 	private static final class Listener implements Closeable {
+		private static final int INFO_TYPE = 1;
+		private static final int ADMIN_TYPE = 2;
 		private static final int MSG_TYPE = 3;
+		static final byte AUTHENTICATE = 0;
+		private static final byte LOGIN = 20;
 
 		final AtomicInteger accepted = new AtomicInteger();
 		final AtomicInteger rejected = new AtomicInteger();
 		final AtomicInteger handshakeFailures = new AtomicInteger();
 		final AtomicInteger garbled = new AtomicInteger();
 		final AtomicBoolean garble = new AtomicBoolean();
+		final AtomicBoolean garbleUnanswered = new AtomicBoolean();
 		final List<String> protocols = new CopyOnWriteArrayList<>();
+		final List<List<String>> requests = new CopyOnWriteArrayList<>();
+		volatile boolean needClientAuth = true;
+		volatile boolean security;
 		private final AtomicInteger rejectCount = new AtomicInteger();
 		private final String[] enabled;
 		private final ServerSocket server;
@@ -614,7 +799,7 @@ public class TestTlsProtocol extends TestBase {
 				sockets.add(ssl);
 				ssl.setUseClientMode(false);
 				ssl.setEnabledProtocols(enabled);
-				ssl.setNeedClientAuth(true);
+				ssl.setNeedClientAuth(needClientAuth);
 
 				try {
 					ssl.startHandshake();
@@ -622,18 +807,20 @@ public class TestTlsProtocol extends TestBase {
 				catch (IOException e) {
 					if (reject) {
 						rejected.incrementAndGet();
-						// Keep the TCP connection open so the client's request is accepted and the
-						// alert arrives on its first read.
-						Thread.sleep(500);
 					}
 					else {
 						handshakeFailures.incrementAndGet();
 					}
+					// Keep the TCP connection open so the client's request is accepted and the
+					// alert arrives on its first read.
+					Thread.sleep(500);
 					close(plain);
 					return;
 				}
 
 				protocols.add(ssl.getSession().getProtocol());
+				List<String> log = new CopyOnWriteArrayList<>();
+				requests.add(log);
 
 				Socket target = new Socket(args.host, args.port);
 				sockets.add(target);
@@ -641,7 +828,7 @@ public class TestTlsProtocol extends TestBase {
 				Thread t = new Thread(() -> pumpResponses(target, ssl, responded), "tls-listener-pump");
 				t.setDaemon(true);
 				t.start();
-				pumpRequests(ssl, plain, target, responded);
+				pumpRequests(ssl, plain, target, responded, log);
 			}
 			catch (Exception e) {
 			}
@@ -650,8 +837,8 @@ public class TestTlsProtocol extends TestBase {
 			}
 		}
 
-		private void pumpRequests(SSLSocket ssl, Socket plain, Socket target, AtomicBoolean responded)
-			throws IOException {
+		private void pumpRequests(SSLSocket ssl, Socket plain, Socket target, AtomicBoolean responded,
+			List<String> log) throws IOException {
 			DataInputStream in = new DataInputStream(ssl.getInputStream());
 			OutputStream out = target.getOutputStream();
 			byte[] header = new byte[8];
@@ -669,8 +856,17 @@ public class TestTlsProtocol extends TestBase {
 					byte[] body = new byte[size];
 					in.readFully(body);
 
-					if (header[1] == MSG_TYPE && responded.get() && garble.compareAndSet(true, false)) {
-						// Corrupt the TLS stream of a connection that has already answered a command.
+					log.add(describe(header[1], body));
+
+					if (security && header[1] == ADMIN_TYPE) {
+						answerAdmin(ssl, body);
+						responded.set(true);
+						continue;
+					}
+
+					if (header[1] == MSG_TYPE && (responded.get() ? garble.compareAndSet(true, false) :
+						garbleUnanswered.compareAndSet(true, false))) {
+						// Corrupt the TLS stream instead of answering the command.
 						garbled.incrementAndGet();
 						OutputStream raw = plain.getOutputStream();
 						raw.write(new byte[] {23, 3, 3, 0, 32});
@@ -694,6 +890,66 @@ public class TestTlsProtocol extends TestBase {
 			}
 		}
 
+		private static String describe(byte type, byte[] body) {
+			switch (type) {
+			case INFO_TYPE:
+				return "info:" + new String(body, StandardCharsets.UTF_8).trim().replace('\n', ',');
+
+			case ADMIN_TYPE:
+				return "admin:" + body[2];
+
+			default:
+				return "msg";
+			}
+		}
+
+		/**
+		 * Answer login with a session token and authenticate with success, as a server with
+		 * access control does.
+		 */
+		private static void answerAdmin(SSLSocket ssl, byte[] request) throws IOException {
+			byte[] fields = new byte[0];
+
+			if (request[2] == LOGIN) {
+				byte[] token = "session-token".getBytes(StandardCharsets.UTF_8);
+				fields = new byte[5 + token.length + 9];
+				int offset = writeFieldHeader(fields, 0, (byte)5, token.length);
+				System.arraycopy(token, 0, fields, offset, token.length);
+				offset += token.length;
+				offset = writeFieldHeader(fields, offset, (byte)6, 4);
+				fields[offset + 2] = 0x0E;
+				fields[offset + 3] = 0x10;
+			}
+			else if (request[2] != AUTHENTICATE) {
+				throw new IOException("Unexpected admin command " + request[2]);
+			}
+
+			byte[] response = new byte[24 + fields.length];
+			long size = (16L + fields.length) | (2L << 56) | ((long)ADMIN_TYPE << 48);
+
+			for (int i = 0; i < 8; i++) {
+				response[i] = (byte)(size >>> (56 - 8 * i));
+			}
+			response[11] = (byte)(request[2] == LOGIN ? 2 : 0);
+			System.arraycopy(fields, 0, response, 24, fields.length);
+
+			synchronized (ssl) {
+				OutputStream out = ssl.getOutputStream();
+				out.write(response);
+				out.flush();
+			}
+		}
+
+		private static int writeFieldHeader(byte[] buf, int offset, byte id, int length) {
+			int size = length + 1;
+			buf[offset] = (byte)(size >>> 24);
+			buf[offset + 1] = (byte)(size >>> 16);
+			buf[offset + 2] = (byte)(size >>> 8);
+			buf[offset + 3] = (byte)size;
+			buf[offset + 4] = id;
+			return offset + 5;
+		}
+
 		private static void pumpResponses(Socket target, SSLSocket ssl, AtomicBoolean responded) {
 			byte[] buf = new byte[8192];
 
@@ -703,8 +959,10 @@ public class TestTlsProtocol extends TestBase {
 				int n;
 
 				while ((n = in.read(buf)) >= 0) {
-					out.write(buf, 0, n);
-					out.flush();
+					synchronized (ssl) {
+						out.write(buf, 0, n);
+						out.flush();
+					}
 					responded.set(true);
 				}
 			}

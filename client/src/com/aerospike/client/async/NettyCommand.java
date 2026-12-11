@@ -83,6 +83,7 @@ public final class NettyCommand implements Runnable, TimerTask {
 	boolean eventReceived;
 	boolean connectInProgress;
 	boolean pooled;
+	TlsConfirm confirm;
 
 	public NettyCommand(NettyEventLoop loop, Cluster cluster, AsyncCommand command) {
 		this.eventLoop = loop;
@@ -439,7 +440,25 @@ public final class NettyCommand implements Runnable, TimerTask {
 				return;
 			}
 		}
+
+		if (conn.confirm) {
+			writeConfirm();
+			return;
+		}
 		connectComplete();
+	}
+
+	private void writeConfirm() {
+		state = AsyncCommand.CONFIRM_WRITE;
+		confirm = new TlsConfirm();
+		writeByteBuffer(TlsConfirm.newRequest(), 0);
+	}
+
+	private void readConfirm(ByteBuf byteBuffer) {
+		if (confirm.read(byteBuffer)) {
+			confirm = null;
+			connectComplete();
+		}
 	}
 
 	private void connectComplete() {
@@ -489,8 +508,12 @@ public final class NettyCommand implements Runnable, TimerTask {
 		ByteBuf byteBuffer = PooledByteBufAllocator.DEFAULT.directBuffer(command.dataOffset);
 		byteBuffer.clear();
 		byteBuffer.writeBytes(command.dataBuffer, 0, command.dataOffset);
-		if (node.areMetricsEnabled()) {
-			node.addBytesOut(command.namespace, command.dataOffset);
+		writeByteBuffer(byteBuffer, command.dataOffset);
+	}
+
+	private void writeByteBuffer(ByteBuf byteBuffer, int size) {
+		if (size > 0 && node.areMetricsEnabled()) {
+			node.addBytesOut(command.namespace, size);
 		}
 
 		ChannelFuture cf = conn.channel.writeAndFlush(byteBuffer);
@@ -498,7 +521,8 @@ public final class NettyCommand implements Runnable, TimerTask {
 			@Override
 			public void operationComplete(ChannelFuture future) {
 				if (! future.isSuccess()) {
-					if ((state == AsyncCommand.COMMAND_WRITE || state == AsyncCommand.AUTH_WRITE) &&
+					if ((state == AsyncCommand.COMMAND_WRITE || state == AsyncCommand.AUTH_WRITE ||
+						state == AsyncCommand.CONFIRM_WRITE) &&
 						conn != null && conn.channel == future.channel()) {
 						onNetworkError(new AerospikeException.Connection("Send failed: " +
 							Util.getErrorMessage(future.cause()), future.cause()));
@@ -514,6 +538,10 @@ public final class NettyCommand implements Runnable, TimerTask {
 
 				case AsyncCommand.AUTH_WRITE:
 					state = AsyncCommand.AUTH_READ_HEADER;
+					break;
+
+				case AsyncCommand.CONFIRM_WRITE:
+					state = AsyncCommand.CONFIRM_READ;
 					break;
 
 				default:
@@ -545,6 +573,10 @@ public final class NettyCommand implements Runnable, TimerTask {
 			switch (state) {
 			case AsyncCommand.AUTH_READ_HEADER:
 				readAuthHeader(byteBuffer);
+				break;
+
+			case AsyncCommand.CONFIRM_READ:
+				readConfirm(byteBuffer);
 				break;
 
 			case AsyncCommand.AUTH_READ_BODY:
@@ -1004,6 +1036,8 @@ public final class NettyCommand implements Runnable, TimerTask {
 		switch (state) {
 		case AsyncCommand.AUTH_WRITE:
 		case AsyncCommand.AUTH_READ_HEADER:
+		case AsyncCommand.CONFIRM_WRITE:
+		case AsyncCommand.CONFIRM_READ:
 		case AsyncCommand.COMMAND_WRITE:
 		case AsyncCommand.COMMAND_READ_HEADER:
 			break;
@@ -1012,7 +1046,7 @@ public final class NettyCommand implements Runnable, TimerTask {
 			return false;
 		}
 
-		if (conn == null || conn.responded || ! isSSLException(cause)) {
+		if (conn == null || ! conn.tls13 || conn.responded || ! isSSLException(cause)) {
 			return false;
 		}
 
@@ -1371,6 +1405,8 @@ public final class NettyCommand implements Runnable, TimerTask {
 			X509Certificate cert = (X509Certificate)session.getPeerCertificates()[0];
 
 			Connection.validateServerCertificate(tlsPolicy, tlsName, cert);
+			command.conn.tls13 = Connection.isTls13(session);
+			command.conn.confirm = Connection.needsConfirmation(session);
 
 			if (command.state == AsyncCommand.TLS_HANDSHAKE) {
 				command.channelActive();
