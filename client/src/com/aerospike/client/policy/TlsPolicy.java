@@ -17,6 +17,7 @@
 package com.aerospike.client.policy;
 
 import java.math.BigInteger;
+import java.util.Arrays;
 
 import javax.net.ssl.SSLContext;
 
@@ -60,7 +61,7 @@ public final class TlsPolicy {
 	 * <pre>{@code
 	 * // Share NettyTlsContext across AerospikeClient instances.
 	 * TlsPolicy tp = new TlsPolicy();
-	 * tp.protocols = new String[] {"TLSv1", "TLSv1.1", "TLSv1.2"};
+	 * tp.protocols = new String[] {"TLSv1.3"};
 	 * tp.nettyContext = new NettyTlsContext(tp);
 	 *
 	 * ClientPolicy cp = new ClientPolicy();
@@ -76,17 +77,21 @@ public final class TlsPolicy {
 
 	/**
 	 * Allowable TLS protocols that the client can use for secure connections.
-	 * Available cipher names can be obtained by {@link javax.net.ssl.SSLSocket#getSupportedProtocols()}
-	 * Multiple protocols can be specified. Example:
+	 * Available protocol names can be obtained by {@link javax.net.ssl.SSLSocket#getSupportedProtocols()}
+	 * Multiple protocols can be specified, in which case each connection uses the highest
+	 * protocol version allowed by both the client and the server. Example:
 	 * <pre>
 	 * {@code
 	 * TlsPolicy policy = new TlsPolicy();
-	 * policy.protocols = new String[] {"TLSv1", "TLSv1.1", "TLSv1.2"};
+	 * policy.protocols = new String[] {"TLSv1.3"};
 	 * }
 	 * </pre>
-	 * Default: TLSv1.2 (Only allow TLSv1.2 protocol)
+	 * TLSv1 and TLSv1.1 are deprecated and should not be used.
+	 * <p>
+	 * Default: TLSv1.2 and TLSv1.3 (Allow TLSv1.2 and TLSv1.3 protocols). If the JVM does not
+	 * support TLSv1.3, the default is TLSv1.2 only.
 	 */
-	public String[] protocols = new String[] {"TLSv1.2"};
+	public String[] protocols = DefaultProtocols.PROTOCOLS.clone();
 
 	/**
 	 * Allowable TLS ciphers that the client can use for secure connections.
@@ -153,5 +158,25 @@ public final class TlsPolicy {
 
 	public void setForLoginOnly(boolean forLoginOnly) {
 		this.forLoginOnly = forLoginOnly;
+	}
+
+	static String[] defaultProtocols(String[] supported) {
+		if (supported != null && Arrays.asList(supported).contains("TLSv1.3")) {
+			return new String[] {"TLSv1.2", "TLSv1.3"};
+		}
+		return new String[] {"TLSv1.2"};
+	}
+
+	private static final class DefaultProtocols {
+		static final String[] PROTOCOLS = defaultProtocols(supportedProtocols());
+
+		private static String[] supportedProtocols() {
+			try {
+				return SSLContext.getDefault().getSupportedSSLParameters().getProtocols();
+			}
+			catch (Throwable e) {
+				return null;
+			}
+		}
 	}
 }

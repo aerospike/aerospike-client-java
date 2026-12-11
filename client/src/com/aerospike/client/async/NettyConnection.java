@@ -30,6 +30,7 @@ import io.netty.channel.socket.SocketChannel;
 public final class NettyConnection extends AsyncConnection {
 
 	final SocketChannel channel;
+	boolean responded;
 
 	/**
 	 * Construct Aerospike channel wrapper from netty channel.
