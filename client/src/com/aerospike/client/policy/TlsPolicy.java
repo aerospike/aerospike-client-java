@@ -77,15 +77,27 @@ public final class TlsPolicy {
 	/**
 	 * Allowable TLS protocols that the client can use for secure connections.
 	 * Available protocol names can be obtained by {@link javax.net.ssl.SSLSocket#getSupportedProtocols()}
-	 * Multiple protocols can be specified, in which case each connection uses the highest
-	 * protocol version allowed by both the client and the server. Example:
+	 * <p>
+	 * The client offers every protocol in this list and the server picks the newest version that
+	 * both sides allow. With the default, a connection uses TLSv1.3 against a server that allows
+	 * it (server 8.2.1 or later, with TLSv1.3 in the protocols of its tls configuration) and
+	 * TLSv1.2 against a server that does not. To limit the client to one version, name only that
+	 * version:
 	 * <pre>
 	 * {@code
 	 * TlsPolicy policy = new TlsPolicy();
 	 * policy.protocols = new String[] {"TLSv1.3"};
 	 * }
 	 * </pre>
-	 * TLSv1 and TLSv1.1 are deprecated and should not be used.
+	 * A client limited to a version the server does not allow fails to connect with a TLS
+	 * protocol error. TLSv1 and TLSv1.1 are deprecated and should not be used.
+	 * <p>
+	 * Under TLSv1.3 the server verifies the client certificate after the client's handshake is
+	 * complete, so a refused certificate (one on the server's cert-blacklist, for example) is
+	 * reported only on the first read of the connection. When the client presents a certificate
+	 * over TLSv1.3 and no login follows, each new connection is confirmed with one info request
+	 * before any command uses it. A refused certificate therefore fails the connection, as it does
+	 * under TLSv1.2, and no write is reported in doubt because of it.
 	 * <p>
 	 * Default: TLSv1.2 and TLSv1.3 (Allow TLSv1.2 and TLSv1.3 protocols)
 	 */
