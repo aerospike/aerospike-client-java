@@ -74,6 +74,7 @@ public final class Connection implements Closeable {
 	private long deadline;
 	boolean pooled;
 	boolean received;
+	boolean responded;
 
 	public Connection(InetSocketAddress address, int timeoutMillis) throws AerospikeException.Connection {
 		this(address, timeoutMillis, null, null);
@@ -599,6 +600,7 @@ public final class Connection implements Closeable {
 				throw new EOFException();
 
 			received = true;
+			responded = true;
 			pos += count;
 		}
 	}
@@ -657,6 +659,7 @@ public final class Connection implements Closeable {
 				throw new EOFException();
 			}
 			received = true;
+			responded = true;
 			offset += count;
 		}
 	}

@@ -1294,6 +1294,20 @@ public class Node implements Closeable {
 	}
 
 	/**
+	 * Close a connection on a TLS read error when the connection has never read response data,
+	 * which is how a server reports rejecting the client certificate after a TLS 1.3 handshake.
+	 * Return false and leave the connection open if the connection has read response data.
+	 * For internal use only.
+	 */
+	public final boolean closeRejectedConnection(Connection conn) {
+		if (conn.responded) {
+			return false;
+		}
+		closeConnection(conn);
+		return true;
+	}
+
+	/**
 	 * Close any connection on error.
 	 */
 	public final void closeConnectionOnError(Connection conn) {
