@@ -20,6 +20,7 @@ import java.io.IOException;
 import java.security.cert.X509Certificate;
 import java.util.concurrent.TimeUnit;
 
+import javax.net.ssl.SSLException;
 import javax.net.ssl.SSLSession;
 
 import com.aerospike.client.AerospikeException;
@@ -536,6 +537,10 @@ public final class NettyCommand implements Runnable, TimerTask {
 		bytesIn += byteBuffer.readableBytes();
 		eventReceived = true;
 
+		if (conn != null) {
+			conn.responded = true;
+		}
+
 		try {
 			switch (state) {
 			case AsyncCommand.AUTH_READ_HEADER:
@@ -993,6 +998,49 @@ public final class NettyCommand implements Runnable, TimerTask {
 		return true;
 	}
 
+	private boolean retryRejectedConnection(Throwable cause) {
+		// A server can reject the client certificate after a TLS 1.3 handshake has completed on
+		// the client. The rejection arrives as a TLS alert on the first read of the connection.
+		switch (state) {
+		case AsyncCommand.AUTH_WRITE:
+		case AsyncCommand.AUTH_READ_HEADER:
+		case AsyncCommand.COMMAND_WRITE:
+		case AsyncCommand.COMMAND_READ_HEADER:
+			break;
+
+		default:
+			return false;
+		}
+
+		if (conn == null || conn.responded || ! isSSLException(cause)) {
+			return false;
+		}
+
+		if (state == AsyncCommand.COMMAND_READ_HEADER) {
+			command.commandSentCounter--;
+		}
+
+		try {
+			addError();
+			closeConnection();
+			retry(new AerospikeException.Connection(cause), true);
+		}
+		catch (Throwable e) {
+			logError(e);
+		}
+		return true;
+	}
+
+	private static boolean isSSLException(Throwable cause) {
+		while (cause != null) {
+			if (cause instanceof SSLException) {
+				return true;
+			}
+			cause = cause.getCause();
+		}
+		return false;
+	}
+
 	private void onBackoffError(AerospikeException.Backoff ab) {
 		try {
 			addError();
@@ -1369,6 +1417,10 @@ public final class NettyCommand implements Runnable, TimerTask {
 				else {
 					Log.error("Unexpected netty connection exception: " + Util.getStackTrace(cause));
 				}
+				return;
+			}
+
+			if (command.retryRejectedConnection(cause)) {
 				return;
 			}
 

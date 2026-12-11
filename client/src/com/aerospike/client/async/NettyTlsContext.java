@@ -52,7 +52,7 @@ public final class NettyTlsContext implements CipherSuiteFilter {
 
 		if (policy.context != null) {
 			CipherSuiteFilter csf = (policy.ciphers != null)? this : IdentityCipherSuiteFilter.INSTANCE;
-			this.context = new JdkSslContext(policy.context, true, null, csf, null, ClientAuth.NONE, null, false);
+			this.context = new JdkSslContext(policy.context, true, null, csf, null, ClientAuth.NONE, policy.protocols, false);
 			return;
 		}
 
