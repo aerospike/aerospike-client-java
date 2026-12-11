@@ -109,6 +109,7 @@ runs:
             -h 127.0.0.1:aerospike-tls:4333 \
             -p 4333 \
             -tls \
+            -netty \
             --report target/example-reports/TEST-examples.xml \
             all
         else
