@@ -24,6 +24,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
+import javax.net.ssl.SSLException;
+
 import com.aerospike.client.AerospikeException;
 import com.aerospike.client.ResultCode;
 import com.aerospike.client.cluster.Cluster;
@@ -197,16 +199,22 @@ public abstract class SyncCommand extends Command {
 					node.addTimeout(namespace);
 				}
 				catch (IOException ioe) {
-					if (! staleRetry && isStaleConnection(ioe, commandSentCounter != sentCounter) &&
+					if (ioe instanceof SSLException && node.closeRejectedConnection(conn)) {
+						// The server rejected the connection before reading the command.
+						commandSentCounter = sentCounter;
+					}
+					else if (! staleRetry && isStaleConnection(ioe, commandSentCounter != sentCounter) &&
 						node.closeStaleConnection(conn)) {
 						// Pooled socket was already closed by the peer. Run the same attempt on a new connection.
 						staleRetry = true;
 						continue;
 					}
+					else {
+						node.closeConnection(conn);
+					}
 
 					// IO errors are considered temporary anomalies.  Retry.
 					// Log.info("IOException: " + tranId + ',' + node + ',' + sequence + ',' + iteration);
-					node.closeConnection(conn);
 					exception = new AerospikeException.Connection(ioe);
 					isClientTimeout = false;
 					node.addError(namespace);
