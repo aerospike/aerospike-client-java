@@ -50,6 +50,7 @@ import com.aerospike.client.listener.AbortListener;
 import com.aerospike.client.listener.CommitListener;
 import com.aerospike.client.listener.WriteListener;
 import com.aerospike.client.metrics.MetricsPolicy;
+import com.aerospike.client.metrics.MetricsSnapshot;
 import com.aerospike.client.policy.AdminPolicy;
 import com.aerospike.client.policy.BatchDeletePolicy;
 import com.aerospike.client.policy.BatchPolicy;
@@ -279,6 +280,15 @@ public interface IAerospikeClient extends Closeable {
 	 * Disable extended periodic cluster and node latency metrics.
 	 */
 	public void disableMetrics();
+
+	/**
+	 * Return a point-in-time metrics v3 snapshot. Returns a snapshot with metricsEnabled false
+	 * when metrics are disabled. Calling this method does not reset any counters, so it can be
+	 * used alongside the periodic exporters.
+	 */
+	public default MetricsSnapshot getMetricsSnapshot() {
+		return getCluster().getMetricsSnapshot();
+	}
 
 	/**
 	 * Return operating cluster statistics snapshot.

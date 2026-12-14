@@ -53,4 +53,9 @@ public final class TxnMarkRollForward extends SyncWriteCommand {
 	@Override
 	protected void onInDoubt() {
 	}
+
+	@Override
+	protected boolean isUserCall() {
+		return false;
+	}
 }

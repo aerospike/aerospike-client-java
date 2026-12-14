@@ -1,5 +1,5 @@
 /*
- * Copyright 2012-2025 Aerospike, Inc.
+ * Copyright 2012-2026 Aerospike, Inc.
  *
  * Portions may be licensed to Aerospike, Inc. under one or more contributor
  * license agreements WHICH ARE COMPATIBLE WITH THE APACHE LICENSE, VERSION 2.0.
@@ -23,26 +23,29 @@ import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.Iterator;
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 import com.aerospike.client.AerospikeException;
-import com.aerospike.client.Host;
 import com.aerospike.client.Log;
-import com.aerospike.client.async.EventLoop;
 import com.aerospike.client.cluster.Cluster;
-import com.aerospike.client.cluster.ConnectionStats;
 import com.aerospike.client.cluster.Node;
-import com.aerospike.client.command.Buffer;
-import com.aerospike.client.policy.ClientPolicy;
 import com.aerospike.client.util.Util;
 
 /**
- * Default metrics listener. This implementation writes periodic metrics snapshots to a file which
- * will later be read and forwarded to OpenTelemetry by a separate offline application.
+ * Built-in metrics file writer. Writes periodic metrics snapshots to a file which will later be
+ * read and forwarded to OpenTelemetry by a separate offline application.
+ * <p>
+ * The file format (header(2)) is unchanged from previous client releases. New metrics v3 fields
+ * (whole call latency, usage, validation failures, record too big, device overload) are available
+ * on {@link MetricsSnapshot} and are not written to this file.
+ * <p>
+ * The writer is used as a {@link MetricsExporter} when {@link MetricsPolicy#exporter} resolves to
+ * {@link MetricsExporterType#FILE}. It can also be used as a deprecated {@link MetricsListener}.
  */
-public final class MetricsWriter implements MetricsListener {
+@SuppressWarnings("deprecation")
+public final class MetricsWriter implements MetricsListener, MetricsExporter {
 	private static final DateTimeFormatter FilenameFormat = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
 	private static final DateTimeFormatter TimestampFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS");
 	private static final int MinFileSize = 1000000;
@@ -65,11 +68,89 @@ public final class MetricsWriter implements MetricsListener {
 	}
 
 	/**
+	 * Initialize metrics writer for exporter mode. The file is opened on the first export.
+	 */
+	public MetricsWriter(String dir, MetricsPolicy policy) {
+		this(dir);
+
+		if (policy.reportSizeLimit != 0 && policy.reportSizeLimit < MinFileSize) {
+			throw new AerospikeException("MetricsPolicy.reportSizeLimit " + policy.reportSizeLimit +
+				" must be at least " + MinFileSize);
+		}
+		this.maxSize = policy.reportSizeLimit;
+		this.latencyColumns = policy.latencyColumns;
+		this.latencyShift = policy.latencyShift;
+	}
+
+	/**
+	 * Return report directory.
+	 */
+	public String getDir() {
+		return dir;
+	}
+
+	//-------------------------------------------------------
+	// MetricsExporter
+	//-------------------------------------------------------
+
+	/**
+	 * Write cluster metrics snapshot and departed node final metrics to file. The file is opened
+	 * on first export and reopened if the histogram layout changed.
+	 */
+	@Override
+	public synchronized void export(MetricsSnapshot snapshot) {
+		try {
+			if (! enabled || latencyColumns != snapshot.latencyColumns || latencyShift != snapshot.latencyShift) {
+				if (enabled) {
+					closeFile();
+				}
+				latencyColumns = snapshot.latencyColumns;
+				latencyShift = snapshot.latencyShift;
+				Files.createDirectories(Paths.get(dir));
+				open();
+				enabled = true;
+			}
+		}
+		catch (IOException ioe) {
+			throw new AerospikeException(ioe);
+		}
+
+		writeCluster(snapshot);
+
+		for (NodeMetricsSnapshot node : snapshot.nodesDeparted) {
+			writeNodeLine(node);
+		}
+	}
+
+	/**
+	 * Flush and close the file. A later export reopens a new file.
+	 */
+	public synchronized void close() {
+		if (enabled) {
+			enabled = false;
+			closeFile();
+		}
+	}
+
+	private void closeFile() {
+		try {
+			writer.close();
+		}
+		catch (Throwable e) {
+			Log.error("Failed to close metrics writer: " + Util.getErrorMessage(e));
+		}
+	}
+
+	//-------------------------------------------------------
+	// MetricsListener (deprecated)
+	//-------------------------------------------------------
+
+	/**
 	 * Open timestamped metrics file in append mode and write header indicating what metrics will
 	 * be stored.
 	 */
 	@Override
-	public void onEnable(Cluster cluster, MetricsPolicy policy) {
+	public synchronized void onEnable(Cluster cluster, MetricsPolicy policy) {
 		if (policy.reportSizeLimit != 0 && policy.reportSizeLimit < MinFileSize) {
 			throw new AerospikeException("MetricsPolicy.reportSizeLimit " + policy.reportSizeLimit +
 				" must be at least " + MinFileSize);
@@ -94,9 +175,9 @@ public final class MetricsWriter implements MetricsListener {
 	 * Write cluster metrics snapshot to file.
 	 */
 	@Override
-	public void onSnapshot(Cluster cluster) {
+	public synchronized void onSnapshot(Cluster cluster) {
 		if (enabled) {
-			writeCluster(cluster);
+			writeCluster(MetricsSnapshotBuilder.build(cluster, Collections.<NodeMetricsSnapshot>emptyList(), false));
 		}
 	}
 
@@ -104,13 +185,9 @@ public final class MetricsWriter implements MetricsListener {
 	 * Write final node metrics snapshot on node that will be closed.
 	 */
 	@Override
-	public void onNodeClose(Node node) {
+	public synchronized void onNodeClose(Node node) {
 		if (enabled) {
-			sb.setLength(0);
-			sb.append(LocalDateTime.now().format(TimestampFormat));
-			sb.append(" node");
-			writeNode(node);
-			writeLine();
+			writeNodeLine(MetricsSnapshotBuilder.node(node, latencyColumns));
 		}
 	}
 
@@ -118,18 +195,21 @@ public final class MetricsWriter implements MetricsListener {
 	 * Write final cluster metrics snapshot to file and then close the file.
 	 */
 	@Override
-	public void onDisable(Cluster cluster) {
+	public synchronized void onDisable(Cluster cluster) {
 		if (enabled) {
 			try {
-				enabled = false;
-				writeCluster(cluster);
-				writer.close();
+				writeCluster(MetricsSnapshotBuilder.build(cluster, Collections.<NodeMetricsSnapshot>emptyList(), false));
 			}
 			catch (Throwable e) {
-				Log.error("Failed to close metrics writer: " + Util.getErrorMessage(e));
+				Log.error("Failed to write metrics: " + Util.getErrorMessage(e));
 			}
+			close();
 		}
 	}
+
+	//-------------------------------------------------------
+	// File format
+	//-------------------------------------------------------
 
 	private void open() throws IOException {
 		LocalDateTime now = LocalDateTime.now();
@@ -156,160 +236,150 @@ public final class MetricsWriter implements MetricsListener {
 		writeLine();
 	}
 
-	private void writeCluster(Cluster cluster) {
-		MetricsPolicy policy = cluster.getMetricsPolicy();
-		ClientPolicy clientPolicy = cluster.client.getClientPolicy();
-		String appId = clientPolicy.appId;
-		String clusterName = cluster.getClusterName();
-
-		if (clusterName == null) {
-			clusterName = "";
-		}
-
-		double cpu = Util.getProcessCpuLoad();
-		long mem = Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory();
+	private void writeCluster(MetricsSnapshot snapshot) {
+		ClusterMetricsSnapshot cluster = snapshot.cluster;
 
 		sb.setLength(0);
 		sb.append(LocalDateTime.now().format(TimestampFormat));
 		sb.append(" cluster[");
-		sb.append(clusterName);
+		sb.append(snapshot.clusterName);
 		sb.append(',');
-		sb.append("java");
+		sb.append(snapshot.clientType);
 		sb.append(',');
-		sb.append(cluster.client.getVersion());
+		sb.append(snapshot.clientVersion);
 		sb.append(',');
-		if (appId != null) {
-			sb.append(appId);
-		} else {
-			byte[] userBytes = cluster.getUser();
-			if (userBytes != null && userBytes.length > 0) {
-				String user = Buffer.utf8ToString(userBytes, 0, userBytes.length);
-				sb.append(user);
-			}
+
+		if (! MetricsSnapshot.APP_ID_NOT_SET.equals(snapshot.appId)) {
+			sb.append(snapshot.appId);
 		}
 		sb.append(',');
-		if (policy.labels != null) {
+
+		Map<String,String> labels = snapshot.labels;
+
+		if (labels != null && ! labels.isEmpty()) {
 			sb.append("[");
-			for (String key : policy.labels.keySet()) {
-				sb.append("[").append(key).append(",").append(policy.labels.get(key)).append("],");
+
+			for (Map.Entry<String,String> entry : labels.entrySet()) {
+				sb.append("[").append(entry.getKey()).append(",").append(entry.getValue()).append("],");
 			}
 			sb.deleteCharAt(sb.length() - 1);
 			sb.append("]");
 		}
 		sb.append(',');
-		sb.append((int)cpu);
+		sb.append((int)cluster.cpuPercent);
 		sb.append(',');
-		sb.append(mem);
+		sb.append(cluster.memoryBytes);
 		sb.append(',');
-		sb.append(cluster.getRecoverQueueSize());
+		sb.append(cluster.recoverQueueSize);
 		sb.append(',');
-		sb.append(cluster.getInvalidNodeCount()); // Cumulative. Not reset on each interval.
+		sb.append(cluster.nodesInvalid); // Cumulative. Not reset on each interval.
 		sb.append(',');
-		sb.append(cluster.getCommandCount());  // Cumulative. Not reset on each interval.
+		sb.append(cluster.legacyCommandCount);  // Cumulative. Not reset on each interval.
 		sb.append(',');
-		sb.append(cluster.getRetryCount()); // Cumulative. Not reset on each interval.
+		sb.append(cluster.legacyRetryCount); // Cumulative. Not reset on each interval.
 		sb.append(',');
-		sb.append(cluster.getDelayQueueTimeoutCount()); // Cumulative. Not reset on each interval.
+		sb.append(cluster.delayQueueTimeoutCount); // Cumulative. Not reset on each interval.
 		sb.append(",[");
 
-		EventLoop[] eventLoops = cluster.getEventLoopArray();
+		List<EventLoopMetricsSnapshot> eventLoops = cluster.eventLoops;
 
-		if (eventLoops != null) {
-			for (int i = 0; i < eventLoops.length; i++) {
-				EventLoop el = eventLoops[i];
-
-				if (i > 0) {
-					sb.append(',');
-				}
-
-				sb.append('[');
-				sb.append(el.getProcessSize());
-				sb.append(',');
-				sb.append(el.getQueueSize());
-				sb.append(']');
-			}
-		}
-		sb.append("],[");
-
-		Node[] nodes = cluster.getNodes();
-
-		for (int i = 0; i < nodes.length; i++) {
-			Node node = nodes[i];
+		for (int i = 0; i < eventLoops.size(); i++) {
+			EventLoopMetricsSnapshot el = eventLoops.get(i);
 
 			if (i > 0) {
 				sb.append(',');
 			}
-			writeNode(node);
+
+			sb.append('[');
+			sb.append(el.processSize);
+			sb.append(',');
+			sb.append(el.queueSize);
+			sb.append(']');
+		}
+		sb.append("],[");
+
+		List<NodeMetricsSnapshot> nodes = snapshot.nodes;
+
+		for (int i = 0; i < nodes.size(); i++) {
+			if (i > 0) {
+				sb.append(',');
+			}
+			writeNode(nodes.get(i));
 		}
 		sb.append("]");
 		writeLine();
 	}
 
-	private void writeNode(Node node) {
+	private void writeNodeLine(NodeMetricsSnapshot node) {
+		sb.setLength(0);
+		sb.append(LocalDateTime.now().format(TimestampFormat));
+		sb.append(" node");
+		writeNode(node);
+		writeLine();
+	}
+
+	private void writeNode(NodeMetricsSnapshot node) {
 		sb.append('[');
-		sb.append(node.getName());
+		sb.append(node.name);
 		sb.append(',');
-
-		Host host = node.getHost();
-
-		sb.append(host.name);
+		sb.append(node.address);
 		sb.append(',');
-		sb.append(host.port);
+		sb.append(node.port);
 		sb.append(',');
-
-		writeConn(node.getConnectionStats());
+		writeConn(node.connections);
 		sb.append(',');
-		writeConn(node.getAsyncConnectionStats());
+		writeConn(node.asyncConnections);
 		sb.append(",[");
 
-		Histograms hGrams = node.getMetrics().getHistograms();
-		ConcurrentHashMap<String, LatencyBuckets[]> hMap = hGrams.getMap();
-		int max = LatencyType.getMax();
+		List<NamespaceMetricsSnapshot> namespaces = node.namespaces;
 
-		Iterator<Map.Entry<String, LatencyBuckets[]>> nsItr = hMap.entrySet().iterator();
-		while (nsItr.hasNext()) {
-			Map.Entry<String, LatencyBuckets[]> entry = nsItr.next();
-			String namespace = entry.getKey();
-			sb.append(namespace).append(',');
-			sb.append(node.getErrorCountByNS(namespace));
+		for (int n = 0; n < namespaces.size(); n++) {
+			NamespaceMetricsSnapshot ns = namespaces.get(n);
+
+			if (n > 0) {
+				sb.append(",[");
+			}
+
+			sb.append(ns.name).append(',');
+			// Legacy errors include errors that metrics v3 splits into separate counters.
+			sb.append(ns.errors + ns.recordTooBig + ns.deviceOverload);
 			sb.append(',');
-			sb.append(node.getTimeoutCountbyNS(namespace));
+			sb.append(ns.getTimeouts());
 			sb.append(',');
-			sb.append(node.getKeyBusyCountByNS(namespace));
+			sb.append(ns.keyBusy);
 			sb.append(',');
-			sb.append(node.getBytesInByNS(namespace));
+			sb.append(ns.bytesIn);
 			sb.append(',');
-			sb.append(node.getBytesOutByNS(namespace));
+			sb.append(ns.bytesOut);
 			sb.append(",[");
-			LatencyBuckets[] latencyBuckets = hGrams.getBuckets(namespace);
+
+			int max = LatencyType.getMax();
+
 			for (int i = 0; i < max; i++) {
 				if (i > 0) {
 					sb.append(',');
 				}
 
+				LatencyType type = LatencyType.values()[i];
+				LatencySnapshot ls = (type == LatencyType.CONN)? node.latencyConn : ns.latency.get(type);
+
 				sb.append(LatencyType.getString(i));
 				sb.append('[');
 
-				LatencyBuckets buckets = latencyBuckets[i];
-				int bucketMax = buckets.getMax();
-				for (int j = 0; j < bucketMax; j++) {
+				for (int j = 0; j < latencyColumns; j++) {
 					if (j > 0) {
 						sb.append(',');
 					}
-					sb.append(buckets.getBucket(j)); // Cumulative. Not reset on each interval.
+					sb.append((ls != null && j < ls.buckets.length)? ls.buckets[j] : 0); // Cumulative.
 				}
 				sb.append(']');
 			}
-			if (nsItr.hasNext()) {
-				sb.append("]],[");
-			} else {
-				sb.append("]]");
-			}
+			sb.append("]]");
 		}
 		sb.append("]]");
 	}
 
-	private void writeConn(ConnectionStats cs) {
+	private void writeConn(ConnectionMetricsSnapshot cs) {
 		sb.append(cs.inUse);
 		sb.append(',');
 		sb.append(cs.inPool);
@@ -328,7 +398,6 @@ public final class MetricsWriter implements MetricsListener {
 
 			if (maxSize > 0 && size >= maxSize) {
 				writer.close();
-
 				// This call is recursive since open() calls writeLine() to write the header.
 				open();
 			}
@@ -341,7 +410,6 @@ public final class MetricsWriter implements MetricsListener {
 			}
 			catch (Throwable t) {
 			}
-
 			throw new AerospikeException(ioe);
 		}
 	}

@@ -21,6 +21,8 @@ import java.util.List;
 import com.aerospike.client.AerospikeException;
 import com.aerospike.client.ScanCallback;
 import com.aerospike.client.cluster.Cluster;
+import com.aerospike.client.metrics.LatencyType;
+import com.aerospike.client.metrics.MetricsCall;
 import com.aerospike.client.policy.ScanPolicy;
 import com.aerospike.client.query.PartitionTracker;
 import com.aerospike.client.query.PartitionTracker.NodePartitions;
@@ -38,6 +40,31 @@ public final class ScanExecutor {
 		PartitionTracker tracker
 	) {
 		cluster.addCommandCount();
+
+		// One metrics sampler draw per user query call.
+		MetricsCall call = MetricsCall.begin(cluster, LatencyType.QUERY, MetricsCall.ApiMode.BLOCKING,
+			MetricsCall.Shape.QUERY, policy.filterExp);
+
+		try {
+			scanPartitionsInternal(cluster, policy, namespace, setName, binNames, callback, tracker, call);
+		}
+		catch (RuntimeException | Error e) {
+			call.failure();
+			throw e;
+		}
+		call.success();
+	}
+
+	private static void scanPartitionsInternal(
+		Cluster cluster,
+		ScanPolicy policy,
+		String namespace,
+		String setName,
+		String[] binNames,
+		ScanCallback callback,
+		PartitionTracker tracker,
+		MetricsCall call
+	) {
 		int retryInterval = policy.sleepBetweenRetries;
 		double sleepMultiplier = policy.sleepMultiplier;
 
@@ -54,6 +81,7 @@ public final class ScanExecutor {
 
 					for (NodePartitions nodePartitions : list) {
 						ScanPartitionCommand command = new ScanPartitionCommand(cluster, policy, namespace, setName, binNames, callback, taskId, tracker, nodePartitions);
+						command.setMetricsCall(call);
 						executor.addCommand(command);
 					}
 
@@ -62,6 +90,7 @@ public final class ScanExecutor {
 				else {
 					for (NodePartitions nodePartitions : list) {
 						ScanPartitionCommand command = new ScanPartitionCommand(cluster, policy, namespace, setName, binNames, callback, taskId, tracker, nodePartitions);
+						command.setMetricsCall(call);
 						command.execute();
 					}
 				}
@@ -76,6 +105,8 @@ public final class ScanExecutor {
 				// Scan is complete.
 				return;
 			}
+
+			call.addRetry();
 
 			if (retryInterval > 0) {
 				// Sleep before trying again.

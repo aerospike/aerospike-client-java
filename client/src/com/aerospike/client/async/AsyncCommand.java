@@ -27,6 +27,7 @@ import com.aerospike.client.cluster.Node;
 import com.aerospike.client.command.Buffer;
 import com.aerospike.client.command.Command;
 import com.aerospike.client.metrics.LatencyType;
+import com.aerospike.client.metrics.MetricsCall;
 import com.aerospike.client.policy.Policy;
 
 /**
@@ -56,6 +57,11 @@ public abstract class AsyncCommand extends Command {
 	final boolean isSingle;
 	boolean compressed;
 	boolean valid = true;
+
+	// Metrics v3 call state. The call is owned by this command (point commands) or by an executor.
+	MetricsCall metricsCall = MetricsCall.NONE;
+	boolean ownsMetricsCall;
+	long rpcStart;
 
 	/**
 	 * Default constructor.
@@ -178,6 +184,56 @@ public abstract class AsyncCommand extends Command {
 
 	final void stop() {
 		valid = false;
+	}
+
+	/**
+	 * Begin user API call metrics owned by this command.
+	 */
+	final void beginMetricsCall(MetricsCall call) {
+		this.metricsCall = call;
+		this.ownsMetricsCall = true;
+	}
+
+	/**
+	 * Set metrics call owned by a parent executor.
+	 */
+	final void setMetricsCall(MetricsCall call) {
+		this.metricsCall = call;
+		this.ownsMetricsCall = false;
+	}
+
+	/**
+	 * Command attempt started.
+	 */
+	final void metricsAttemptStart() {
+		rpcStart = metricsCall.rpcStart();
+	}
+
+	/**
+	 * Command attempt succeeded. Complete the user call if this command owns it.
+	 */
+	final void metricsAttemptSuccess(Node node, long bytesIn, long bytesOut) {
+		metricsCall.rpcSuccess(node, namespace, getLatencyType(), rpcStart, bytesIn, bytesOut);
+
+		if (ownsMetricsCall) {
+			metricsCall.success();
+		}
+	}
+
+	/**
+	 * Command attempt failed.
+	 */
+	final void metricsAttemptFailure(Node node, int resultCode, boolean clientTimeout) {
+		metricsCall.rpcFailure(node, namespace, resultCode, clientTimeout);
+	}
+
+	/**
+	 * Command terminal failure. Complete the user call if this command owns it.
+	 */
+	final void metricsCallFailure() {
+		if (ownsMetricsCall) {
+			metricsCall.failure();
+		}
 	}
 
 	final void onRetryException(Node node, int iteration, AerospikeException ae) {

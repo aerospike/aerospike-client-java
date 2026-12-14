@@ -1,0 +1,6 @@
+version: 1.2.0
+dynamic:
+  metrics:
+    enable: true
+    latency_columns: 8
+    latency_shift: 3

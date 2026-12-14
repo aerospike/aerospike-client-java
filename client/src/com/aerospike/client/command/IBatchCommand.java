@@ -16,7 +16,10 @@
  */
 package com.aerospike.client.command;
 
+import com.aerospike.client.metrics.MetricsCall;
+
 public interface IBatchCommand extends Runnable {
 	void execute();
 	void setInDoubt();
+	void setMetricsCall(MetricsCall call);
 }

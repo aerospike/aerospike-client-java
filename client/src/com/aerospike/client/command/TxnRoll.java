@@ -223,7 +223,7 @@ public final class TxnRoll {
 			}
 		}
 
-		BatchExecutor.execute(cluster, verifyPolicy, commands, status);
+		BatchExecutor.execute(cluster, verifyPolicy, commands, status, false);
 
 		if (!status.getStatus()) {
 			throw new RuntimeException("Failed to verify one or more record versions");
@@ -272,7 +272,7 @@ public final class TxnRoll {
 					cluster, bn, rollPolicy, txn, keys, records, attr, status);
 			}
 		}
-		BatchExecutor.execute(cluster, rollPolicy, commands, status);
+		BatchExecutor.execute(cluster, rollPolicy, commands, status, false);
 
 		if (!status.getStatus()) {
 			String rollString = txnAttr == Command.INFO4_TXN_ROLL_FORWARD? "commit" : "abort";

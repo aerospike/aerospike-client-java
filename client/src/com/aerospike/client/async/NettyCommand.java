@@ -74,6 +74,7 @@ public final class NettyCommand implements Runnable, TimerTask {
 	long begin;
 	long totalDeadline;
 	long bytesIn;
+	long rpcBytesOut;
 	int state;
 	int iteration;
 	final boolean metricsEnabled;
@@ -254,6 +255,8 @@ public final class NettyCommand implements Runnable, TimerTask {
 
 	private void executeCommand(long deadline, int tstate) {
 		iteration++;
+		rpcBytesOut = 0;
+		command.metricsAttemptStart();
 		executeCommand(deadline, tstate, true);
 	}
 
@@ -488,6 +491,10 @@ public final class NettyCommand implements Runnable, TimerTask {
 		ByteBuf byteBuffer = PooledByteBufAllocator.DEFAULT.directBuffer(command.dataOffset);
 		byteBuffer.clear();
 		byteBuffer.writeBytes(command.dataBuffer, 0, command.dataOffset);
+		if (state == AsyncCommand.COMMAND_WRITE) {
+			rpcBytesOut += command.dataOffset;
+		}
+
 		if (node.areMetricsEnabled()) {
 			node.addBytesOut(command.namespace, command.dataOffset);
 		}
@@ -624,6 +631,7 @@ public final class NettyCommand implements Runnable, TimerTask {
 			// Authentication failed. Session token probably expired.
 			// Signal tend thread to perform node login, so future
 			// commands do not fail.
+			node.addAsyncOpenFailure(null, true);
 			node.signalLogin();
 
 			// This is a rare event because the client tracks session
@@ -825,6 +833,7 @@ public final class NettyCommand implements Runnable, TimerTask {
 
 		// Increment node's timeout counter.
 		node.addTimeout(command.namespace);
+		command.metricsAttemptFailure(node, ResultCode.TIMEOUT, true);
 
 		// Recover connection when possible.
 		recoverConnection();
@@ -857,6 +866,7 @@ public final class NettyCommand implements Runnable, TimerTask {
 		}
 
 		cluster.addRetry();
+		command.metricsCall.addRetry();
 		executeCommand(deadline, TimeoutState.TIMEOUT);
 	}
 
@@ -875,6 +885,7 @@ public final class NettyCommand implements Runnable, TimerTask {
 
 		// Increment node's timeout counter.
 		node.addTimeout(command.namespace);
+		command.metricsAttemptFailure(node, ResultCode.TIMEOUT, true);
 
 		// Recover connection when possible.
 		recoverConnection();
@@ -920,7 +931,9 @@ public final class NettyCommand implements Runnable, TimerTask {
 	}
 
 	private void finish() {
+		long rpcBytesIn = bytesIn;
 		closeKeepConnection();
+		command.metricsAttemptSuccess(node, rpcBytesIn, rpcBytesOut);
 
 		if (metricsEnabled) {
 			LatencyType type = command.getLatencyType();
@@ -955,7 +968,11 @@ public final class NettyCommand implements Runnable, TimerTask {
 				return;
 			}
 
-			addError();
+			if (node != null && (state == AsyncCommand.CHANNEL_INIT || state == AsyncCommand.CONNECT ||
+				state == AsyncCommand.TLS_HANDSHAKE)) {
+				node.addAsyncOpenFailure(ae, false);
+			}
+			addError(ae);
 			closeConnection();
 			retry(ae, true);
 		}
@@ -995,7 +1012,7 @@ public final class NettyCommand implements Runnable, TimerTask {
 
 	private void onBackoffError(AerospikeException.Backoff ab) {
 		try {
-			addError();
+			addError(ab);
 			retry(ab, true);
 		}
 		catch (Throwable e) {
@@ -1005,11 +1022,12 @@ public final class NettyCommand implements Runnable, TimerTask {
 
 	private void onServerTimeout() {
 		node.addTimeout(command.namespace);
+		command.metricsAttemptFailure(node, ResultCode.TIMEOUT, false);
 		retryServerError(new AerospikeException.Timeout(command.policy, false));
 	}
 
 	private void onDeviceOverload(AerospikeException ae) {
-		addError();
+		addError(ae);
 		retryServerError(ae);
 	}
 
@@ -1127,6 +1145,7 @@ public final class NettyCommand implements Runnable, TimerTask {
 		}
 
 		cluster.addRetry();
+		command.metricsCall.addRetry();
 		executeCommand(deadline, TimeoutState.RETRY);
 	}
 
@@ -1135,7 +1154,7 @@ public final class NettyCommand implements Runnable, TimerTask {
 			return;
 		}
 
-		addError();
+		addError(ae);
 
 		if (ae.keepConnection()) {
 			closeKeepConnection();
@@ -1151,7 +1170,7 @@ public final class NettyCommand implements Runnable, TimerTask {
 
 	private void onFatalError(AerospikeException ae) {
 		try {
-			addError();
+			addError(ae);
 			closeDropConnection();
 			notifyFailure(ae);
 			eventLoop.tryDelayQueue();
@@ -1162,6 +1181,8 @@ public final class NettyCommand implements Runnable, TimerTask {
 	}
 
 	private void notifyFailure(AerospikeException ae) {
+		command.metricsCallFailure();
+
 		try {
 			command.onFinalException(node, iteration, ae);
 		}
@@ -1170,10 +1191,11 @@ public final class NettyCommand implements Runnable, TimerTask {
 		}
 	}
 
-	private void addError() {
+	private void addError(AerospikeException ae) {
 		// Some errors can occur before the node is assigned.
 		if (node != null) {
 			node.addError(command.namespace);
+			command.metricsAttemptFailure(node, ae.getResultCode(), false);
 		}
 	}
 

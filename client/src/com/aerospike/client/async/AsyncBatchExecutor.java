@@ -26,6 +26,8 @@ import com.aerospike.client.Key;
 import com.aerospike.client.Record;
 import com.aerospike.client.async.AsyncBatch.AsyncBatchCommand;
 import com.aerospike.client.cluster.Cluster;
+import com.aerospike.client.metrics.MetricsCall;
+import com.aerospike.client.metrics.LatencyType;
 import com.aerospike.client.command.BatchNodeList;
 import com.aerospike.client.listener.BatchListListener;
 import com.aerospike.client.listener.BatchOperateListListener;
@@ -307,6 +309,10 @@ public abstract class AsyncBatchExecutor implements BatchNodeList.IBatchStatus {
 	boolean done;
 	boolean error;
 
+	// Set false for internal transaction batches that are not user API calls.
+	boolean userCall = true;
+	private MetricsCall metricsCall = MetricsCall.NONE;
+
 	/**
 	 * For internal use only.
 	 */
@@ -319,6 +325,16 @@ public abstract class AsyncBatchExecutor implements BatchNodeList.IBatchStatus {
 
 	public void execute(AsyncCommand[] cmds) {
 		this.commands = cmds;
+
+		if (userCall && cmds.length > 0) {
+			// One metrics sampler draw per user batch call.
+			metricsCall = MetricsCall.begin(cluster, LatencyType.BATCH, MetricsCall.ApiMode.DEFERRED,
+				MetricsCall.Shape.BATCH, cmds[0].policy.filterExp);
+		}
+
+		for (AsyncCommand cmd : cmds) {
+			cmd.setMetricsCall(metricsCall);
+		}
 
 		for (AsyncCommand cmd : cmds) {
 			eventLoop.execute(cluster, cmd);
@@ -337,9 +353,11 @@ public abstract class AsyncBatchExecutor implements BatchNodeList.IBatchStatus {
 		}
 
 		for (AsyncCommand cmd : cmds) {
+			cmd.setMetricsCall(metricsCall);
 			target[count++] = cmd;
 		}
 		commands = target;
+		metricsCall.addRetries(cmds.length);
 
 		for (AsyncCommand cmd : cmds) {
 			eventLoop.executeBatchRetry(other, cmd, deadline);
@@ -353,9 +371,14 @@ public abstract class AsyncBatchExecutor implements BatchNodeList.IBatchStatus {
 				done = true;
 
 				if (exception == null) {
+					if (error) {
+						metricsCall.setBatchPartialFailure();
+					}
+					metricsCall.success();
 					onSuccess();
 				}
 				else {
+					metricsCall.failure();
 					exception.setSubExceptions(subExceptions);
 					onFailure(exception);
 				}

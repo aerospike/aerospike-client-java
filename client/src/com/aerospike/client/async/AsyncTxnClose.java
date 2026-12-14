@@ -69,4 +69,9 @@ public final class AsyncTxnClose extends AsyncWriteBase {
 	protected void onFailure(AerospikeException e) {
 		listener.onFailure(e);
 	}
+
+	@Override
+	boolean isUserCall() {
+		return false;
+	}
 }

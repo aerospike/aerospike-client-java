@@ -46,6 +46,8 @@ public final class NioCommand implements INioCommand, Runnable, TimerTask {
 	long begin;
 	long totalDeadline;
 	long bytesOut;
+	long rpcBytesIn;
+	long rpcBytesOut;
 	int state;
 	int iteration;
 	final boolean metricsEnabled;
@@ -226,7 +228,10 @@ public final class NioCommand implements INioCommand, Runnable, TimerTask {
 	protected final void executeCommand(long deadline, int tstate) {
 		state = AsyncCommand.CONNECT;
 		bytesOut = 0;
+		rpcBytesIn = 0;
+		rpcBytesOut = 0;
 		iteration++;
+		command.metricsAttemptStart();
 
 		try {
 			node = command.getNode(cluster);
@@ -278,6 +283,7 @@ public final class NioCommand implements INioCommand, Runnable, TimerTask {
 		catch (AerospikeException ae) {
 			// Fail without retry on non-connection errors.
 			eventState.errors++;
+			command.metricsAttemptFailure(node, ae.getResultCode(), false);
 			fail();
 			notifyFailure(ae);
 			eventLoop.tryDelayQueue();
@@ -289,6 +295,7 @@ public final class NioCommand implements INioCommand, Runnable, TimerTask {
 		catch (Throwable e) {
 			// Fail without retry on unknown errors.
 			eventState.errors++;
+			command.metricsAttemptFailure(node, ResultCode.CLIENT_ERROR, false);
 			fail();
 			notifyFailure(new AerospikeException(e));
 			eventLoop.tryDelayQueue();
@@ -535,6 +542,7 @@ public final class NioCommand implements INioCommand, Runnable, TimerTask {
 			// Authentication failed. Session token probably expired.
 			// Signal tend thread to perform node login, so future
 			// commands do not fail.
+			node.addAsyncOpenFailure(null, true);
 			node.signalLogin();
 
 			// This is a rare event because the client tracks session
@@ -737,6 +745,7 @@ public final class NioCommand implements INioCommand, Runnable, TimerTask {
 
 		// Increment node's timeout counter.
 		node.addTimeout(command.namespace);
+		command.metricsAttemptFailure(node, ResultCode.TIMEOUT, true);
 
 		// Recover connection when possible.
 		recoverConnection();
@@ -769,6 +778,7 @@ public final class NioCommand implements INioCommand, Runnable, TimerTask {
 		}
 
 		cluster.addRetry();
+		command.metricsCall.addRetry();
 		executeCommand(deadline, TimeoutState.TIMEOUT);
 	}
 
@@ -787,6 +797,7 @@ public final class NioCommand implements INioCommand, Runnable, TimerTask {
 
 		// Increment node's timeout counter.
 		node.addTimeout(command.namespace);
+		command.metricsAttemptFailure(node, ResultCode.TIMEOUT, true);
 
 		// Recover connection when possible.
 		recoverConnection();
@@ -819,6 +830,7 @@ public final class NioCommand implements INioCommand, Runnable, TimerTask {
 
 	protected final void finish() {
 		complete();
+		command.metricsAttemptSuccess(node, rpcBytesIn, rpcBytesOut);
 
 		if (metricsEnabled) {
 			LatencyType type = command.getLatencyType();
@@ -847,7 +859,11 @@ public final class NioCommand implements INioCommand, Runnable, TimerTask {
 		if (state == AsyncCommand.COMPLETE) {
 			return;
 		}
-		addError();
+
+		if (node != null && (state == AsyncCommand.CONNECT || state == AsyncCommand.TLS_HANDSHAKE)) {
+			node.addAsyncOpenFailure(ae, false);
+		}
+		addError(ae);
 		closeConnection();
 		retry(ae, queueCommand);
 	}
@@ -857,6 +873,7 @@ public final class NioCommand implements INioCommand, Runnable, TimerTask {
 			return;
 		}
 		node.addTimeout(command.namespace);
+		command.metricsAttemptFailure(node, ResultCode.TIMEOUT, false);
 		addBytesInOut();
 		conn.unregister();
 		node.putAsyncConnection(conn, eventLoop.index);
@@ -869,7 +886,7 @@ public final class NioCommand implements INioCommand, Runnable, TimerTask {
 		if (state == AsyncCommand.COMPLETE) {
 			return;
 		}
-		addError();
+		addError(ae);
 		addBytesInOut();
 		conn.unregister();
 		node.putAsyncConnection(conn, eventLoop.index);
@@ -964,6 +981,7 @@ public final class NioCommand implements INioCommand, Runnable, TimerTask {
 		}
 
 		cluster.addRetry();
+		command.metricsCall.addRetry();
 		executeCommand(deadline, TimeoutState.RETRY);
 	}
 
@@ -972,7 +990,7 @@ public final class NioCommand implements INioCommand, Runnable, TimerTask {
 			return;
 		}
 
-		addError();
+		addError(ae);
 
 		if (ae.keepConnection()) {
 			// Put connection back in pool.
@@ -988,6 +1006,8 @@ public final class NioCommand implements INioCommand, Runnable, TimerTask {
 	}
 
 	private final void notifyFailure(AerospikeException ae) {
+		command.metricsCallFailure();
+
 		try {
 			command.onFinalException(node, iteration, ae);
 		}
@@ -996,10 +1016,11 @@ public final class NioCommand implements INioCommand, Runnable, TimerTask {
 		}
 	}
 
-	private void addError() {
+	private void addError(AerospikeException ae) {
 		// Some errors can occur before the node is assigned.
 		if (node != null) {
 			node.addError(command.namespace);
+			command.metricsAttemptFailure(node, ae.getResultCode(), false);
 		}
 	}
 
@@ -1024,8 +1045,12 @@ public final class NioCommand implements INioCommand, Runnable, TimerTask {
 	}
 
 	private final void addBytesInOut() {
+		long bytesIn = conn.resetBytesIn();
+		rpcBytesIn += bytesIn;
+		rpcBytesOut += bytesOut;
+
 		if (node.areMetricsEnabled()) {
-			node.addBytesIn(command.namespace, conn.resetBytesIn());
+			node.addBytesIn(command.namespace, bytesIn);
 			node.addBytesOut(command.namespace, bytesOut);
 		}
 		bytesOut = 0;

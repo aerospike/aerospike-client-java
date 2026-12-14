@@ -23,6 +23,8 @@ import com.aerospike.client.AerospikeException;
 import com.aerospike.client.cluster.Cluster;
 import com.aerospike.client.cluster.Node;
 import com.aerospike.client.command.MultiCommand;
+import com.aerospike.client.metrics.LatencyType;
+import com.aerospike.client.metrics.MetricsCall;
 import com.aerospike.client.policy.QueryPolicy;
 
 public abstract class QueryExecutor implements IQueryExecutor {
@@ -38,6 +40,8 @@ public abstract class QueryExecutor implements IQueryExecutor {
 	protected volatile Throwable exception;
 	private final int maxConcurrentNodes;
 
+	protected final MetricsCall metricsCall;
+
 	public QueryExecutor(Cluster cluster, QueryPolicy policy, Statement statement, Node[] nodes) {
 		this.cluster = cluster;
 		this.policy = policy;
@@ -51,6 +55,10 @@ public abstract class QueryExecutor implements IQueryExecutor {
 		// Initialize maximum number of nodes to query in parallel.
 		this.maxConcurrentNodes = (policy.maxConcurrentNodes == 0 || policy.maxConcurrentNodes >= threads.length) ? threads.length : policy.maxConcurrentNodes;
 		cluster.addCommandCount();
+
+		// One metrics sampler draw per user query call.
+		this.metricsCall = MetricsCall.begin(cluster, LatencyType.QUERY, MetricsCall.ApiMode.BLOCKING,
+			MetricsCall.Shape.QUERY, policy.filterExp);
 	}
 
 	protected final void initializeThreads() {
@@ -61,6 +69,7 @@ public abstract class QueryExecutor implements IQueryExecutor {
 		// Initialize threads.
 		for (int i = 0; i < nodes.length; i++) {
 			MultiCommand command = createCommand(nodes[i], clusterKey, first);
+			command.setMetricsCall(metricsCall);
 			threads[i] = new QueryThread(command);
 			first = false;
 		}
@@ -89,6 +98,7 @@ public abstract class QueryExecutor implements IQueryExecutor {
 			// All threads complete.  Tell RecordSet thread to return complete to user
 			// if an exception has not already occurred.
 			if (done.compareAndSet(false, true)) {
+				metricsCall.success();
 				sendCompleted();
 			}
 		}
@@ -99,6 +109,7 @@ public abstract class QueryExecutor implements IQueryExecutor {
 		// There is no need to stop threads if all threads have already completed.
 		if (done.compareAndSet(false, true)) {
 			exception = cause;
+			metricsCall.failure();
 
 			// Send stop signal to threads.
 			for (QueryThread thread : threads) {
