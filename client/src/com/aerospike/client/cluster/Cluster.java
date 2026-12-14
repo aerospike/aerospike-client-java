@@ -66,9 +66,17 @@ import com.aerospike.client.discovery.StaticMapAddressTranslator;
 import com.aerospike.client.discovery.StaticSeedCandidateProvider;
 import com.aerospike.client.discovery.TranslationMissMode;
 import com.aerospike.client.listener.ClusterStatsListener;
+import com.aerospike.client.metrics.DepartedNodes;
+import com.aerospike.client.metrics.MetricsCollector;
+import com.aerospike.client.metrics.MetricsExportManager;
+import com.aerospike.client.metrics.MetricsExporter;
+import com.aerospike.client.metrics.MetricsExporterType;
 import com.aerospike.client.metrics.MetricsListener;
 import com.aerospike.client.metrics.MetricsPolicy;
+import com.aerospike.client.metrics.MetricsSnapshot;
+import com.aerospike.client.metrics.MetricsSnapshotBuilder;
 import com.aerospike.client.metrics.MetricsWriter;
+import com.aerospike.client.metrics.NodeMetrics;
 import com.aerospike.client.policy.AuthMode;
 import com.aerospike.client.policy.ClientPolicy;
 import com.aerospike.client.policy.TCPKeepAlive;
@@ -259,9 +267,15 @@ public class Cluster implements Runnable, Closeable {
 
 	private boolean asyncComplete;
 
-	public boolean metricsEnabled;
-	MetricsPolicy metricsPolicy;
+	public volatile boolean metricsEnabled;
+	volatile MetricsPolicy metricsPolicy;
+	@SuppressWarnings("deprecation")
 	private volatile MetricsListener metricsListener;
+	private volatile boolean operationalMetricsEnabled;
+	private volatile boolean usageMetricsEnabled;
+	private volatile MetricsCollector metricsCollector;
+	private volatile MetricsExportManager metricsExportManager;
+	private final DepartedNodes departedNodes = new DepartedNodes();
 	private final Object metricsLock = new Object();
 	private final AtomicLong retryCount = new AtomicLong();
 	private final AtomicLong commandCount = new AtomicLong();
@@ -697,8 +711,7 @@ public class Cluster implements Runnable, Closeable {
 			addSeeds(seedsToAdd.toArray(new Host[seedsToAdd.size()]));
 		}
 
-		if (config != null && config.hasMetrics() && config.dynamicConfiguration.dynamicMetricsConfig.enable != null &&
-			config.dynamicConfiguration.dynamicMetricsConfig.enable.value) {
+		if (isMetricsEnabledByConfig()) {
 			synchronized(metricsLock) {
 				enableMetricsInternal(metricsPolicy);
 			}
@@ -934,8 +947,15 @@ public class Cluster implements Runnable, Closeable {
 
 		// Perform metrics snapshot.
 		synchronized(metricsLock) {
-			if (metricsEnabled && (tendCount % metricsPolicy.interval) == 0) {
-				metricsListener.onSnapshot(this);
+			MetricsListener listener = metricsListener;
+
+			if (metricsEnabled && listener != null && (tendCount % metricsPolicy.interval) == 0) {
+				try {
+					listener.onSnapshot(this);
+				}
+				catch (Throwable e) {
+					Log.warn("Metrics listener snapshot failed: " + Util.getErrorMessage(e));
+				}
 			}
 		}
 
@@ -1254,6 +1274,13 @@ public class Cluster implements Runnable, Closeable {
 			Log.info("Add node " + node);
 		}
 
+		// A node that rejoins before its departure was exported continues its counters.
+		NodeMetrics prior = departedNodes.rejoin(node.getName());
+
+		if (prior != null && metricsEnabled && prior.hasShape(metricsPolicy)) {
+			node.setMetrics(prior);
+		}
+
 		nodesMap.put(node.getName(), node);
 	}
 
@@ -1276,10 +1303,12 @@ public class Cluster implements Runnable, Closeable {
 			}
 
 			synchronized(metricsLock) {
-				if (metricsEnabled) {
+				MetricsListener listener = metricsListener;
+
+				if (metricsEnabled && listener != null) {
 					// Flush node metrics before removal.
 					try {
-						metricsListener.onNodeClose(node);
+						listener.onNodeClose(node);
 					}
 					catch (Throwable e) {
 						Log.warn("Write metrics failed on " + node + ": " + Util.getErrorMessage(e));
@@ -1287,6 +1316,17 @@ public class Cluster implements Runnable, Closeable {
 				}
 			}
 			node.close();
+
+			if (metricsEnabled) {
+				// Retain final node metrics until periodic exporters deliver them.
+				try {
+					departedNodes.add(node.getName(),
+						MetricsSnapshotBuilder.node(node, metricsPolicy.latencyColumns), node.getMetrics());
+				}
+				catch (Throwable e) {
+					Log.warn("Capture departed node metrics failed on " + node + ": " + Util.getErrorMessage(e));
+				}
+			}
 		}
 
 		// Remove all nodes at once to avoid copying entire array multiple times.
@@ -1508,23 +1548,43 @@ public class Cluster implements Runnable, Closeable {
 		applyCommonClientPolicyParameters(client.getClientPolicy(), false);
 
 		synchronized(metricsLock) {
-			metricsPolicy = mergeMetricsPolicyWithConfig(metricsPolicy);
+			Boolean cfgEnabled = getMetricsEnabledByConfig();
 
-			if (metricsEnabled && metricsPolicy.isMetricsRestartRequired()) {
-				disableMetricsInternal();
-				enableMetricsInternal(metricsPolicy);
-				metricsPolicy.setMetricsRestartRequired(false);
+			try {
+				metricsPolicy = mergeMetricsPolicyWithConfig(metricsPolicy);
+			}
+			catch (Throwable e) {
+				Log.error("Invalid metrics config: " + Util.getErrorMessage(e));
 				return;
 			}
 
-			if (config != null && config.hasMetrics() &&
-					config.dynamicConfiguration.dynamicMetricsConfig.enable != null) {
-				if (!metricsEnabled && config.dynamicConfiguration.dynamicMetricsConfig.enable.value) {
-					enableMetricsInternal(metricsPolicy);
-				}
-				else if (metricsEnabled && !config.dynamicConfiguration.dynamicMetricsConfig.enable.value) {
+			if (metricsEnabled) {
+				if (cfgEnabled != null && ! cfgEnabled) {
 					disableMetricsInternal();
+					return;
 				}
+
+				MetricsCollector collector = metricsCollector;
+
+				if (metricsPolicy.isMetricsRestartRequired() || collector == null || ! collector.hasShape(metricsPolicy)) {
+					// Histogram shape changed. Reset metrics.
+					metricsPolicy.setMetricsRestartRequired(false);
+					disableMetricsInternal();
+					startMetrics(metricsPolicy);
+					return;
+				}
+
+				try {
+					updateMetrics(metricsPolicy);
+				}
+				catch (Throwable e) {
+					Log.error("Metrics config update failed: " + Util.getErrorMessage(e));
+				}
+				return;
+			}
+
+			if (cfgEnabled != null && cfgEnabled) {
+				enableMetricsInternal(metricsPolicy);
 			}
 		}
 	}
@@ -1536,16 +1596,39 @@ public class Cluster implements Runnable, Closeable {
         return new MetricsPolicy(mp, config, metricsEnabled);
 	}
 
+	private Boolean getMetricsEnabledByConfig() {
+		Configuration cfg = config;
+
+		if (cfg == null || ! cfg.hasMetrics()) {
+			return null;
+		}
+		return cfg.dynamicConfiguration.dynamicMetricsConfig.isMetricsEnabled();
+	}
+
+	private boolean isMetricsEnabledByConfig() {
+		Boolean enabled = getMetricsEnabledByConfig();
+		return enabled != null && enabled;
+	}
+
+	private void checkNotMetricsThread() {
+		MetricsExportManager mgr = metricsExportManager;
+
+		if (mgr != null && mgr.isMetricsThread()) {
+			throw new AerospikeException(ResultCode.PARAMETER_ERROR,
+				"Metrics can not be enabled, disabled or closed from a metrics exporter");
+		}
+	}
+
 	public final void enableMetrics(MetricsPolicy policy) {
-		if (config != null) {
-			if (config.hasMetrics() && config.dynamicConfiguration.dynamicMetricsConfig.enable != null) {
-				if (!config.dynamicConfiguration.dynamicMetricsConfig.enable.value) {
-					Log.warn("When a config exists, metrics can not be enabled via enableMetrics unless they" +
-							" are enabled in the config provider.");
-					this.metricsPolicy = mergeMetricsPolicyWithConfig(policy);
-					return;
-				}
-			}
+		checkNotMetricsThread();
+
+		Boolean cfgEnabled = getMetricsEnabledByConfig();
+
+		if (cfgEnabled != null && ! cfgEnabled) {
+			Log.warn("When a config exists, metrics can not be enabled via enableMetrics unless they" +
+					" are enabled in the config provider.");
+			this.metricsPolicy = mergeMetricsPolicyWithConfig(policy);
+			return;
 		}
 
 		synchronized(metricsLock) {
@@ -1555,37 +1638,135 @@ public class Cluster implements Runnable, Closeable {
 
 	private void enableMetricsInternal(MetricsPolicy policy) {
 		MetricsPolicy mergedMP = mergeMetricsPolicyWithConfig(policy);
-		MetricsListener listener = mergedMP.listener;
-
-		if (listener == null) {
-			listener = new MetricsWriter(mergedMP.reportDir);
-		}
-
-		this.metricsListener = listener;
-		this.metricsPolicy = mergedMP;
+		mergedMP.setMetricsRestartRequired(false);
+		mergedMP.validate();
 
 		if (metricsEnabled) {
-			this.metricsListener.onDisable(this);
+			disableMetricsInternal();
 		}
+		startMetrics(mergedMP);
+	}
+
+	/**
+	 * Start a new metrics session. Counters and histograms start at zero.
+	 */
+	@SuppressWarnings("deprecation")
+	private void startMetrics(MetricsPolicy mp) {
+		mp.validate();
+
+		MetricsListener listener = mp.listener;
+		MetricsCollector collector = new MetricsCollector(mp);
+		MetricsExportManager mgr = createExportManager(mp);
+
+		if (listener != null) {
+			listener.onEnable(this, mp);
+		}
+
+		this.metricsPolicy = mp;
+		departedNodes.clear();
 
 		Node[] nodeArray = nodes;
 
 		for (Node node : nodeArray) {
-			node.enableMetrics(this.metricsPolicy);
+			node.enableMetrics(mp);
 		}
 
-		this.metricsListener.onEnable(this, this.metricsPolicy);
-		metricsEnabled = true;
-		Log.info("Metrics have been enabled.");
+		this.metricsCollector = collector;
+		this.metricsListener = listener;
+		this.operationalMetricsEnabled = mp.operationalEnabled;
+		this.usageMetricsEnabled = mp.usageEnabled;
+		this.metricsEnabled = true;
+		this.metricsExportManager = mgr;
+		mgr.start();
+
+		if (Log.infoEnabled()) {
+			Log.info("Metrics have been enabled. operational=" + mp.operationalEnabled + " usage=" +
+				mp.usageEnabled + " exporter=" + mp.resolveExporter());
+		}
+	}
+
+	private MetricsExportManager createExportManager(MetricsPolicy mp) {
+		List<MetricsExporter> list;
+		MetricsWriter writer = null;
+
+		switch (mp.resolveExporter()) {
+		case FILE:
+			if (mp.reportDir != null && ! mp.reportDir.isEmpty()) {
+				writer = new MetricsWriter(mp.reportDir, mp);
+				list = new ArrayList<MetricsExporter>(1);
+				list.add(writer);
+			}
+			else {
+				list = new ArrayList<MetricsExporter>(0);
+			}
+			break;
+
+		case CUSTOM:
+			list = mp.getExporters();
+			break;
+
+		default:
+			list = new ArrayList<MetricsExporter>(0);
+			break;
+		}
+
+		return new MetricsExportManager(this, departedNodes, list, writer,
+			mp.resolveExportIntervalMillis(tendInterval));
+	}
+
+	/**
+	 * Apply metrics policy changes that do not change histogram shape. Counters and histograms are kept.
+	 */
+	private void updateMetrics(MetricsPolicy mp) {
+		mp.validate();
+
+		MetricsPolicy old = metricsPolicy;
+		MetricsCollector collector = metricsCollector;
+
+		if (collector != null) {
+			collector.setSampler(mp.sampler);
+		}
+
+		this.operationalMetricsEnabled = mp.operationalEnabled;
+		this.usageMetricsEnabled = mp.usageEnabled;
+
+		MetricsExportManager mgr = metricsExportManager;
+		long intervalMillis = mp.resolveExportIntervalMillis(tendInterval);
+		MetricsExporterType type = mp.resolveExporter();
+		boolean deliveryChanged = mgr == null || type != old.resolveExporter();
+
+		if (! deliveryChanged) {
+			if (type == MetricsExporterType.FILE) {
+				MetricsWriter w = mgr.getWriter();
+				String dir = (w != null)? w.getDir() : "";
+				String newDir = (mp.reportDir != null)? mp.reportDir : "";
+				deliveryChanged = ! dir.equals(newDir) || mp.reportSizeLimit != old.reportSizeLimit;
+			}
+			else if (type == MetricsExporterType.CUSTOM) {
+				deliveryChanged = ! mgr.sameExporters(mp.getExporters());
+			}
+		}
+
+		if (deliveryChanged) {
+			if (mgr != null) {
+				mgr.stop(false);
+			}
+			mgr = createExportManager(mp);
+			this.metricsExportManager = mgr;
+			mgr.start();
+		}
+		else {
+			mgr.setInterval(intervalMillis);
+		}
+		this.metricsPolicy = mp;
 	}
 
 	public final void disableMetrics() {
-		if (config != null) {
-			if (config.hasMetrics() && config.dynamicConfiguration.dynamicMetricsConfig.enable != null &&
-				config.dynamicConfiguration.dynamicMetricsConfig.enable.value) {
-				Log.warn("Metrics can not be disabled via disableMetrics() when they are enabled via config.");
-				return;
-			}
+		checkNotMetricsThread();
+
+		if (isMetricsEnabledByConfig()) {
+			Log.warn("Metrics can not be disabled via disableMetrics() when they are enabled via config.");
+			return;
 		}
 
 		synchronized(metricsLock) {
@@ -1593,12 +1774,72 @@ public class Cluster implements Runnable, Closeable {
 		}
 	}
 
+	/**
+	 * Stop collection and periodic export. A final snapshot is exported and the client owned file
+	 * writer is closed. Exporters stay registered on the policy. Counters are frozen and remain
+	 * available through {@link #getMetricsSnapshot()}.
+	 */
+	@SuppressWarnings("deprecation")
 	private void disableMetricsInternal() {
-		if (metricsEnabled) {
-			metricsEnabled = false;
-			metricsListener.onDisable(this);
-			Log.info("Metrics have been disabled.");
+		if (! metricsEnabled) {
+			return;
 		}
+
+		checkNotMetricsThread();
+
+		MetricsExportManager mgr = metricsExportManager;
+
+		if (mgr != null) {
+			try {
+				mgr.stop(true);
+			}
+			catch (Throwable e) {
+				Log.warn("Metrics export stop failed: " + Util.getErrorMessage(e));
+			}
+		}
+		this.metricsExportManager = null;
+
+		metricsEnabled = false;
+		operationalMetricsEnabled = false;
+		usageMetricsEnabled = false;
+
+		MetricsListener listener = metricsListener;
+
+		if (listener != null) {
+			listener.onDisable(this);
+		}
+		Log.info("Metrics have been disabled.");
+	}
+
+	/**
+	 * Return true if operational metrics are being collected.
+	 */
+	public final boolean isOperationalMetricsEnabled() {
+		return metricsEnabled && operationalMetricsEnabled;
+	}
+
+	/**
+	 * Return true if usage metrics are being collected.
+	 */
+	public final boolean isUsageMetricsEnabled() {
+		return metricsEnabled && usageMetricsEnabled;
+	}
+
+	/**
+	 * Return metrics v3 collector for the current or last metrics session. Return null if metrics
+	 * were never enabled. For internal use only.
+	 */
+	public final MetricsCollector getMetricsCollector() {
+		return metricsCollector;
+	}
+
+	/**
+	 * Return on-demand metrics snapshot. The snapshot is available when metrics are disabled.
+	 * Gauges are read from current pools and counters are frozen at the last collected values
+	 * (zero if metrics were never enabled). Departed nodes are included, but not drained.
+	 */
+	public final MetricsSnapshot getMetricsSnapshot() {
+		return MetricsSnapshotBuilder.build(this, departedNodes.list(), departedNodes.isTruncated());
 	}
 
 	public EventLoop[] getEventLoopArray() {

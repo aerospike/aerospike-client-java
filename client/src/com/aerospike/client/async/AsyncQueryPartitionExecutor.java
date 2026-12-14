@@ -53,6 +53,7 @@ public final class AsyncQueryPartitionExecutor extends AsyncMultiExecutor {
 		this.retryInterval = policy.sleepBetweenRetries;
 
 		cluster.addCommandCount();
+		beginMetricsCall(policy.filterExp);
 		task = new TaskGen(statement);
 		taskId = task.getId();
 		tracker.setSleepBetweenRetries(0);
@@ -74,11 +75,13 @@ public final class AsyncQueryPartitionExecutor extends AsyncMultiExecutor {
 	protected void onSuccess() {
 		try {
 			if (tracker.isComplete(cluster, policy)) {
+				metricsCallComplete(true);
 				listener.onSuccess();
 				return;
 			}
 
 			// Prepare for retry.
+			metricsCall.addRetry();
 			if (retryInterval > 0) {
 				// Schedule retry at a future time.
 				int currentInterval = retryInterval;
@@ -120,6 +123,7 @@ public final class AsyncQueryPartitionExecutor extends AsyncMultiExecutor {
 	protected void onFailure(AerospikeException ae) {
 		tracker.partitionError();
 		ae.setIteration(tracker.iteration);
+		metricsCallComplete(false);
 		listener.onFailure(ae);
 	}
 }

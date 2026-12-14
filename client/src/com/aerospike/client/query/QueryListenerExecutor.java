@@ -20,6 +20,8 @@ import java.util.List;
 
 import com.aerospike.client.AerospikeException;
 import com.aerospike.client.cluster.Cluster;
+import com.aerospike.client.metrics.LatencyType;
+import com.aerospike.client.metrics.MetricsCall;
 import com.aerospike.client.command.Executor;
 import com.aerospike.client.policy.QueryPolicy;
 import com.aerospike.client.query.PartitionTracker.NodePartitions;
@@ -35,6 +37,29 @@ public final class QueryListenerExecutor {
 	) {
 		cluster.addCommandCount();
 
+		// One metrics sampler draw per user query call.
+		MetricsCall call = MetricsCall.begin(cluster, LatencyType.QUERY, MetricsCall.ApiMode.BLOCKING,
+			MetricsCall.Shape.QUERY, policy.filterExp);
+
+		try {
+			executeInternal(cluster, policy, statement, listener, tracker, call);
+		}
+		catch (RuntimeException | Error e) {
+			call.failure();
+			throw e;
+		}
+		call.success();
+	}
+
+	private static void executeInternal(
+		Cluster cluster,
+		QueryPolicy policy,
+		Statement statement,
+		QueryListener listener,
+		PartitionTracker tracker,
+		MetricsCall call
+	) {
+
 		TaskGen task = new TaskGen(statement);
 		long taskId = task.getId();
 		int retryInterval = policy.sleepBetweenRetries;
@@ -49,6 +74,7 @@ public final class QueryListenerExecutor {
 
 					for (NodePartitions nodePartitions : list) {
 						QueryListenerCommand command = new QueryListenerCommand(cluster, policy, statement, taskId, listener, tracker, nodePartitions);
+						command.setMetricsCall(call);
 						executor.addCommand(command);
 					}
 
@@ -57,6 +83,7 @@ public final class QueryListenerExecutor {
 				else {
 					for (NodePartitions nodePartitions : list) {
 						QueryListenerCommand command = new QueryListenerCommand(cluster, policy, statement, taskId, listener, tracker, nodePartitions);
+						command.setMetricsCall(call);
 						command.execute();
 					}
 				}
@@ -70,6 +97,8 @@ public final class QueryListenerExecutor {
 			if (tracker.isComplete(cluster, policy)) {
 				return;
 			}
+
+			call.addRetry();
 
 			if (retryInterval > 0) {
 				// Sleep before trying again.

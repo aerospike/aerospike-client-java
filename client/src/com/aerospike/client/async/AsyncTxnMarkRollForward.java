@@ -67,4 +67,9 @@ public final class AsyncTxnMarkRollForward extends AsyncWriteBase {
 	protected void onFailure(AerospikeException e) {
 		listener.onFailure(e);
 	}
+
+	@Override
+	boolean isUserCall() {
+		return false;
+	}
 }

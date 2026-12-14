@@ -1,0 +1,21 @@
+version: 1.2.0
+dynamic:
+  metrics:
+    enabled: true
+    export_interval: 30s
+    exporter: file
+    report_dir: /tmp/metrics
+    report_size_limit: 10mb
+    labels:
+      region: us-west
+    extended:
+      operational:
+        enabled: true
+        latency_unit: microseconds
+        latency_columns: 10
+        latency_shift: 2
+        sampler:
+          range: 100
+          threshold: 25
+      usage:
+        enabled: true

@@ -36,6 +36,7 @@ public final class AsyncQueryExecutor extends AsyncMultiExecutor {
 	) {
 		super(eventLoop, cluster, policy.infoTimeout);
 		this.listener = listener;
+		beginMetricsCall(policy.filterExp);
 
 		// Create commands.
 		long taskId = statement.prepareTaskId();
@@ -56,10 +57,12 @@ public final class AsyncQueryExecutor extends AsyncMultiExecutor {
 	}
 
 	protected void onSuccess() {
+		metricsCallComplete(true);
 		listener.onSuccess();
 	}
 
 	protected void onFailure(AerospikeException ae) {
+		metricsCallComplete(false);
 		listener.onFailure(ae);
 	}
 }

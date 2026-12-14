@@ -102,7 +102,9 @@ import com.aerospike.client.listener.RecordSequenceListener;
 import com.aerospike.client.listener.AbortListener;
 import com.aerospike.client.listener.CommitListener;
 import com.aerospike.client.listener.WriteListener;
+import com.aerospike.client.metrics.MetricsCall;
 import com.aerospike.client.metrics.MetricsPolicy;
+import com.aerospike.client.metrics.MetricsSnapshot;
 import com.aerospike.client.policy.AdminPolicy;
 import com.aerospike.client.policy.BatchDeletePolicy;
 import com.aerospike.client.policy.BatchPolicy;
@@ -756,6 +758,15 @@ public class AerospikeClient implements IAerospikeClient, Closeable {
 	 */
 	public final void disableMetrics() {
 		cluster.disableMetrics();
+	}
+
+	/**
+	 * Return a point-in-time metrics v3 snapshot. Returns a snapshot with metricsEnabled false
+	 * when metrics are disabled. Calling this method does not reset any counters.
+	 */
+	@Override
+	public final MetricsSnapshot getMetricsSnapshot() {
+		return cluster.getMetricsSnapshot();
 	}
 
 	/**
@@ -1464,6 +1475,8 @@ public class AerospikeClient implements IAerospikeClient, Closeable {
 	 */
 	public final void truncate(InfoPolicy policy, String ns, String set, Calendar beforeLastUpdate)
 		throws AerospikeException {
+		MetricsCall.usage(cluster, MetricsCall.ApiMode.BACKGROUND);
+
 		if (policy == null) {
 			policy = infoPolicyDefault;
 		}
@@ -4290,6 +4303,8 @@ public class AerospikeClient implements IAerospikeClient, Closeable {
 		String functionName,
 		Value... functionArgs
 	) throws AerospikeException {
+		MetricsCall.usage(cluster, MetricsCall.ApiMode.BACKGROUND);
+
 		if (policy == null) {
 			policy = mergedWritePolicyDefault;
 		} else if (configProvider != null) {
@@ -4330,6 +4345,8 @@ public class AerospikeClient implements IAerospikeClient, Closeable {
 		Statement statement,
 		Operation... operations
 	) throws AerospikeException {
+		MetricsCall.usage(cluster, MetricsCall.ApiMode.BACKGROUND);
+
 		if (policy == null) {
 			policy = mergedWritePolicyDefault;
 		} else if (configProvider != null) {
@@ -4841,6 +4858,8 @@ public class AerospikeClient implements IAerospikeClient, Closeable {
 		IndexCollectionType indexCollectionType,
 		CTX... ctx
 	) throws AerospikeException {
+		MetricsCall.usage(cluster, MetricsCall.ApiMode.BACKGROUND);
+
 		if (policy == null) {
 			policy = mergedWritePolicyDefault;
 		} else if (configProvider != null) {
@@ -4891,6 +4910,8 @@ public class AerospikeClient implements IAerospikeClient, Closeable {
 		IndexCollectionType indexCollectionType,
 		CTX... ctx
 	) throws AerospikeException {
+		MetricsCall.usage(cluster, MetricsCall.ApiMode.BACKGROUND);
+
 		if (eventLoop == null) {
 			eventLoop = cluster.eventLoops.next();
 		}
@@ -4929,6 +4950,8 @@ public class AerospikeClient implements IAerospikeClient, Closeable {
 		IndexCollectionType indexCollectionType,
 		Expression exp
 	) throws AerospikeException {
+		MetricsCall.usage(cluster, MetricsCall.ApiMode.BACKGROUND);
+
 		if (policy == null) {
 			policy = mergedWritePolicyDefault;
 		} else if (configProvider != null) {
@@ -4975,6 +4998,8 @@ public class AerospikeClient implements IAerospikeClient, Closeable {
 		IndexCollectionType indexCollectionType,
 		Expression exp
 	) throws AerospikeException {
+		MetricsCall.usage(cluster, MetricsCall.ApiMode.BACKGROUND);
+
 		if (eventLoop == null) {
 			eventLoop = cluster.eventLoops.next();
 		}
@@ -5007,6 +5032,8 @@ public class AerospikeClient implements IAerospikeClient, Closeable {
 		String setName,
 		String indexName
 	) throws AerospikeException {
+		MetricsCall.usage(cluster, MetricsCall.ApiMode.BACKGROUND);
+
 		if (policy == null) {
 			policy = mergedWritePolicyDefault;
 		} else if (configProvider != null) {
@@ -5048,6 +5075,8 @@ public class AerospikeClient implements IAerospikeClient, Closeable {
 		String setName,
 		String indexName
 	) throws AerospikeException {
+		MetricsCall.usage(cluster, MetricsCall.ApiMode.BACKGROUND);
+
 		if (eventLoop == null) {
 			eventLoop = cluster.eventLoops.next();
 		}

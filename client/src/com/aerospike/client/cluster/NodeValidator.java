@@ -35,6 +35,8 @@ import com.aerospike.client.Info;
 import com.aerospike.client.Log;
 import com.aerospike.client.admin.AdminCommand;
 import com.aerospike.client.admin.AdminCommand.LoginCommand;
+import com.aerospike.client.metrics.MetricsCollector;
+import com.aerospike.client.metrics.NodeMetrics;
 import com.aerospike.client.command.Buffer;
 import com.aerospike.client.discovery.TranslationMissMode;
 import com.aerospike.client.policy.ClientPolicy;
@@ -513,14 +515,48 @@ public final class NodeValidator {
 		return Crypto.encodeBase64(userAgent.getBytes());
 	}
 
+	/**
+	 * Record seed/peer validation connection failure in cluster metrics.
+	 */
+	private static void addValidationFailure(Cluster cluster, Throwable e, boolean auth) {
+		MetricsCollector collector = cluster.getMetricsCollector();
+
+		if (collector == null || ! cluster.isOperationalMetricsEnabled()) {
+			return;
+		}
+
+		NodeMetrics.ConnectionFailure failure = NodeMetrics.ConnectionFailure.OPEN;
+
+		if (auth) {
+			failure = NodeMetrics.ConnectionFailure.AUTH;
+		}
+		else {
+			for (Throwable t = e; t != null; t = t.getCause()) {
+				if (t instanceof javax.net.ssl.SSLException) {
+					failure = NodeMetrics.ConnectionFailure.TLS;
+					break;
+				}
+			}
+		}
+		collector.addValidationFailure(failure);
+	}
+
 	private void validateAddress(Cluster cluster, InetAddress address, String tlsName, int port, boolean detectLoadBalancer,
 		int timeout) throws Exception {
 
 		long deadline = (timeout > 0) ? System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeout) : 0;
 		InetSocketAddress socketAddress = new InetSocketAddress(address, port);
-		Connection conn = (cluster.tlsPolicy != null) ?
-			new Connection(cluster.tlsPolicy, tlsName, socketAddress, (timeout > 0) ? timeout : cluster.connectTimeout) :
-			new Connection(socketAddress, (timeout > 0) ? timeout : cluster.connectTimeout);
+		Connection conn;
+
+		try {
+			conn = (cluster.tlsPolicy != null) ?
+				new Connection(cluster.tlsPolicy, tlsName, socketAddress, (timeout > 0) ? timeout : cluster.connectTimeout) :
+				new Connection(socketAddress, (timeout > 0) ? timeout : cluster.connectTimeout);
+		}
+		catch (Throwable e) {
+			addValidationFailure(cluster, e, false);
+			throw e;
+		}
 
 		validateConnection(cluster, conn, socketAddress, tlsName, detectLoadBalancer, deadline);
 	}
@@ -552,6 +588,7 @@ public final class NodeValidator {
 				new Connection(channel, timeout);
 		}
 		catch (Throwable e) {
+			addValidationFailure(cluster, e, false);
 			channel.close();
 			throw e;
 		}
@@ -571,7 +608,15 @@ public final class NodeValidator {
 
 			if (cluster.authEnabled) {
 				// Login
-				LoginCommand admin = new LoginCommand(cluster, conn);
+				LoginCommand admin;
+
+				try {
+					admin = new LoginCommand(cluster, conn);
+				}
+				catch (Throwable e) {
+					addValidationFailure(cluster, e, true);
+					throw e;
+				}
 				sessionToken = admin.sessionToken;
 				sessionExpiration = admin.sessionExpiration;
 

@@ -24,11 +24,22 @@ public final class BatchNode {
 	public int[] offsets;
 	public int offsetsSize;
 
+	/**
+	 * Namespace of all keys in this node batch. Empty string if keys span multiple namespaces.
+	 * Null if unknown. Used for metrics.
+	 */
+	public String namespace;
+
 	public BatchNode(Node node, int capacity, int offset) {
 		this.node = node;
 		this.offsets = new int[capacity];
 		this.offsets[0] = offset;
 		this.offsetsSize = 1;
+	}
+
+	public BatchNode(Node node, int capacity, int offset, String namespace) {
+		this(node, capacity, offset);
+		this.namespace = namespace;
 	}
 
 	public void addKey(int offset) {
@@ -38,5 +49,14 @@ public final class BatchNode {
 			offsets = copy;
 		}
 		offsets[offsetsSize++] = offset;
+	}
+
+	public void addKey(int offset, String namespace) {
+		addKey(offset);
+
+		if (this.namespace != null && ! this.namespace.equals(namespace)) {
+			// Keys span multiple namespaces.
+			this.namespace = "";
+		}
 	}
 }

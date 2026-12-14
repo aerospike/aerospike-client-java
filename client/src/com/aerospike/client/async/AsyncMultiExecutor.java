@@ -19,6 +19,9 @@ package com.aerospike.client.async;
 import com.aerospike.client.AerospikeException;
 import com.aerospike.client.cluster.Cluster;
 import com.aerospike.client.cluster.Node;
+import com.aerospike.client.exp.Expression;
+import com.aerospike.client.metrics.LatencyType;
+import com.aerospike.client.metrics.MetricsCall;
 
 public abstract class AsyncMultiExecutor {
 	final EventLoop eventLoop;
@@ -31,6 +34,7 @@ public abstract class AsyncMultiExecutor {
 	private int maxConcurrent;
 	private int completedCount;  // Not atomic because all commands run on same event loop thread.
 	boolean done;
+	MetricsCall metricsCall = MetricsCall.NONE;
 
 	public AsyncMultiExecutor(EventLoop eventLoop, Cluster cluster, int infoTimeout) {
 		this.eventLoop = eventLoop;
@@ -38,8 +42,35 @@ public abstract class AsyncMultiExecutor {
 		this.infoTimeout = infoTimeout;
 	}
 
+	/**
+	 * Begin user query call metrics. One sampler draw per user query call.
+	 */
+	final void beginMetricsCall(Expression filterExp) {
+		metricsCall = MetricsCall.begin(cluster, LatencyType.QUERY, MetricsCall.ApiMode.DEFERRED,
+			MetricsCall.Shape.QUERY, filterExp);
+	}
+
+	/**
+	 * Complete user query call metrics.
+	 */
+	final void metricsCallComplete(boolean success) {
+		if (success) {
+			metricsCall.success();
+		}
+		else {
+			metricsCall.failure();
+		}
+	}
+
+	private void setMetricsCall(AsyncMultiCommand[] commands) {
+		for (AsyncMultiCommand command : commands) {
+			command.setMetricsCall(metricsCall);
+		}
+	}
+
 	public void execute(AsyncMultiCommand[] commands, int maxConcurrent) {
 		this.commands = commands;
+		setMetricsCall(commands);
 		this.maxConcurrent = (maxConcurrent == 0 || maxConcurrent >= commands.length) ? commands.length : maxConcurrent;
 
 		for (int i = 0; i < this.maxConcurrent; i++) {
@@ -49,6 +80,7 @@ public abstract class AsyncMultiExecutor {
 
 	public void executeValidate(final AsyncMultiCommand[] commands, int maxConcurrent, final String namespace) {
 		this.commands = commands;
+		setMetricsCall(commands);
 		this.maxConcurrent = (maxConcurrent == 0 || maxConcurrent >= commands.length) ? commands.length : maxConcurrent;
 		this.namespace = namespace;
 

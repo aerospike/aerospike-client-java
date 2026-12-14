@@ -26,6 +26,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import com.aerospike.client.AerospikeException;
 import com.aerospike.client.cluster.Cluster;
 import com.aerospike.client.command.MultiCommand;
+import com.aerospike.client.metrics.LatencyType;
+import com.aerospike.client.metrics.MetricsCall;
 import com.aerospike.client.policy.QueryPolicy;
 import com.aerospike.client.query.PartitionTracker.NodePartitions;
 import com.aerospike.client.util.Util;
@@ -43,6 +45,8 @@ public final class QueryPartitionExecutor implements IQueryExecutor, Runnable {
 	private final AtomicBoolean done;
 	private volatile Throwable exception;
 	private int maxConcurrentThreads;
+
+	private final MetricsCall metricsCall;
 
 	public QueryPartitionExecutor(
 		Cluster cluster,
@@ -62,6 +66,10 @@ public final class QueryPartitionExecutor implements IQueryExecutor, Runnable {
 		this.done = new AtomicBoolean();
 
 		cluster.addCommandCount();
+
+		// One metrics sampler draw per user query call.
+		this.metricsCall = MetricsCall.begin(cluster, LatencyType.QUERY, MetricsCall.ApiMode.BLOCKING,
+			MetricsCall.Shape.QUERY, policy.filterExp);
 		cluster.threadFactory.newThread(this).start();
 	}
 
@@ -103,6 +111,7 @@ public final class QueryPartitionExecutor implements IQueryExecutor, Runnable {
 					for (NodePartitions nodePartitions : list) {
 						MultiCommand command = new QueryPartitionCommand(
 							cluster, policy, statement, taskId, recordSet, topK, tracker, nodePartitions);
+						command.setMetricsCall(metricsCall);
 						threads.add(new QueryThread(command));
 					}
 
@@ -120,6 +129,7 @@ public final class QueryPartitionExecutor implements IQueryExecutor, Runnable {
 				for (NodePartitions nodePartitions : list) {
 					MultiCommand command = new QueryPartitionCommand(
 						cluster, policy, statement, taskId, recordSet, topK, tracker, nodePartitions);
+					command.setMetricsCall(metricsCall);
 					command.execute();
 				}
 			}
@@ -127,6 +137,8 @@ public final class QueryPartitionExecutor implements IQueryExecutor, Runnable {
 			if (exception != null) {
 				break;
 			}
+
+			metricsCall.addRetry();
 
 			// Set done to false so RecordSet thread has chance to close early again.
 			done.set(false);
@@ -138,6 +150,7 @@ public final class QueryPartitionExecutor implements IQueryExecutor, Runnable {
 						recordSet.put(keyRecord);
 					}
 				}
+				metricsCall.success();
 				recordSet.put(RecordSet.END);
 				break;
 			}
@@ -177,6 +190,7 @@ public final class QueryPartitionExecutor implements IQueryExecutor, Runnable {
 		// There is no need to stop threads if all threads have already completed.
 		if (done.compareAndSet(false, true)) {
 			exception = cause;
+			metricsCall.failure();
 
 			// Send stop signal to threads.
 			// Must synchronize here because this method can be called from the main

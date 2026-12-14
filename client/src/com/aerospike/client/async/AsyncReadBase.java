@@ -21,6 +21,7 @@ import com.aerospike.client.cluster.Cluster;
 import com.aerospike.client.cluster.Node;
 import com.aerospike.client.cluster.Partition;
 import com.aerospike.client.metrics.LatencyType;
+import com.aerospike.client.metrics.MetricsCall;
 import com.aerospike.client.policy.Policy;
 
 public abstract class AsyncReadBase extends AsyncCommand {
@@ -32,6 +33,8 @@ public abstract class AsyncReadBase extends AsyncCommand {
 		this.key = key;
 		this.partition = Partition.read(cluster, policy, key);
 		cluster.addCommandCount();
+		beginMetricsCall(MetricsCall.begin(cluster, LatencyType.READ, MetricsCall.ApiMode.DEFERRED,
+			MetricsCall.Shape.POINT, policy.filterExp));
 	}
 
 	@Override
