@@ -369,11 +369,40 @@ public class AlternateAddressMissingTest {
 
 		FakeNode(String name) throws IOException {
 			this.name = name;
-			this.server = new ServerSocket(0, 16);
+			this.server = open();
 
 			Thread thread = new Thread(this::accept);
 			thread.setDaemon(true);
 			thread.start();
+		}
+
+		// On macOS a dual-stack wildcard socket can get a port another process listens on at 127.0.0.1,
+		// which then takes the loopback connections. Java 8 can't open an IPv4-only socket, so probe instead.
+		private static ServerSocket open() throws IOException {
+			for (int i = 0; i < 10; i++) {
+				ServerSocket server = new ServerSocket(0, 16);
+
+				if (reachesLoopback(server)) {
+					return server;
+				}
+				server.close();
+			}
+			throw new IOException("No port that 127.0.0.1 reaches");
+		}
+
+		private static boolean reachesLoopback(ServerSocket server) throws IOException {
+			server.setSoTimeout(1000);
+
+			try (Socket probe = new Socket(InetAddress.getLoopbackAddress(), server.getLocalPort());
+				Socket socket = server.accept()) {
+				return true;
+			}
+			catch (IOException ioe) {
+				return false;
+			}
+			finally {
+				server.setSoTimeout(0);
+			}
 		}
 
 		int port() {

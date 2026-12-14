@@ -791,7 +791,10 @@ public class Cluster implements Runnable, Closeable {
 			// Sleep between polling intervals.
 			sleepTendInterval();
 		}
-		seedRefresher.close();
+
+		if (! seedRefresher.isThreaded()) {
+			seedRefresher.close();
+		}
 		closeTranslator();
 	}
 
