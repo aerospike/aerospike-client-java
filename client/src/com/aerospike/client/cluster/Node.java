@@ -1061,7 +1061,21 @@ public class Node implements Closeable {
 		}
 
 		connsOpened.getAndIncrement();
+
+		if (pool != null && conn.confirm && ! (cluster.authEnabled && sessionToken != null)) {
+			confirmConnection(conn);
+		}
 		return conn;
+	}
+
+	private void confirmConnection(Connection conn) {
+		try {
+			Info.request(conn, "node");
+		}
+		catch (Throwable e) {
+			closeConnectionOnError(conn);
+			throw new AerospikeException.Connection("TLS connection not confirmed: " + Util.getErrorMessage(e), e);
+		}
 	}
 
 	/**
@@ -1290,6 +1304,21 @@ public class Node implements Closeable {
 		}
 		conn.pool.total.getAndDecrement();
 		closeIdleConnection(conn);
+		return true;
+	}
+
+	/**
+	 * Close a TLS 1.3 connection on a TLS read error when the connection has never read response
+	 * data, which is how a server reports rejecting the client certificate after a TLS 1.3
+	 * handshake. Return false and leave the connection open if the connection did not negotiate
+	 * TLS 1.3 or has read response data.
+	 * For internal use only.
+	 */
+	public final boolean closeRejectedConnection(Connection conn) {
+		if (! conn.tls13 || conn.responded) {
+			return false;
+		}
+		closeConnection(conn);
 		return true;
 	}
 
