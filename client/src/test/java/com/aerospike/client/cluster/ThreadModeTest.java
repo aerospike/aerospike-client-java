@@ -618,7 +618,10 @@ public class ThreadModeTest {
 			Host[] seeds = cluster.getSeeds();
 			await(() -> events.contains("refresh 2"));
 			int from = events.indexOf("refresh 2");
-			await(() -> events.subList(from, events.size()).stream().filter(e -> e.equals("seed 11")).count() >= 3);
+			await(() -> {
+				List<String> copy = new ArrayList<>(events);
+				return copy.subList(from, copy.size()).stream().filter(e -> e.equals("seed 11")).count() >= 3;
+			});
 
 			System.out.println("THREAD-MODE-RESEED events=" + events);
 			assertEquals(2, provider.calls.get());
@@ -630,7 +633,8 @@ public class ThreadModeTest {
 			client.close();
 		}
 
-		List<String> attempts = events.subList(0, events.indexOf("refresh 2"));
+		List<String> copy = new ArrayList<>(events);
+		List<String> attempts = copy.subList(0, copy.indexOf("refresh 2"));
 		assertEquals(Arrays.asList("refresh 1", "seed 1", "seed 11"), attempts.subList(0, 3));
 	}
 
@@ -685,8 +689,9 @@ public class ThreadModeTest {
 		finally {
 			client.close();
 		}
-		assertEquals(Thread.currentThread().getName(), provider.threads.get(0));
-		assertTrue(provider.threads.subList(1, provider.threads.size()).stream().allMatch(t -> t.equals("tend")));
+		List<String> threads = new ArrayList<>(provider.threads);
+		assertEquals(Thread.currentThread().getName(), threads.get(0));
+		assertTrue(threads.subList(1, threads.size()).stream().allMatch(t -> t.equals("tend")));
 	}
 
 	@Test
