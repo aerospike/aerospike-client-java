@@ -29,6 +29,8 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.StandardProtocolFamily;
+import java.nio.channels.ServerSocketChannel;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -367,7 +369,8 @@ public class AlternateAddressMissingTest {
 
 		FakeNode(String name) throws IOException {
 			this.name = name;
-			this.server = new ServerSocket(0, 16);
+			this.server = ServerSocketChannel.open(StandardProtocolFamily.INET)
+				.bind(new InetSocketAddress("0.0.0.0", 0), 16).socket();
 
 			Thread thread = new Thread(this::accept);
 			thread.setDaemon(true);
