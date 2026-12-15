@@ -56,6 +56,7 @@ public final class NettyConnector extends AsyncConnector {
 	private NettyConnection conn;
 	private int dataOffset;
 	private int receiveSize;
+	private TlsConfirm confirm;
 
 	public NettyConnector(NettyEventLoop eventLoop, Cluster cluster, Node node, AsyncConnector.Listener listener) {
 		super(eventLoop, cluster, node, listener);
@@ -113,7 +114,27 @@ public final class NettyConnector extends AsyncConnector {
 			}
 		}
 
+		if (conn.confirm) {
+			writeConfirm();
+			return;
+		}
 		finish();
+	}
+
+	private void writeConfirm() {
+		state = AsyncCommand.CONFIRM_WRITE;
+		confirm = new TlsConfirm();
+
+		ChannelFuture cf = conn.channel.writeAndFlush(TlsConfirm.newRequest());
+		cf.addListener(new ChannelFutureListener() {
+			@Override
+			public void operationComplete(ChannelFuture future) {
+				if (state == AsyncCommand.CONFIRM_WRITE) {
+					state = AsyncCommand.CONFIRM_READ;
+					conn.channel.config().setAutoRead(true);
+				}
+			}
+		});
 	}
 
 	private void writeAuth(byte[] token) {
@@ -141,9 +162,20 @@ public final class NettyConnector extends AsyncConnector {
 
 	private void read(ByteBuf byteBuffer) {
 		try {
+			if (conn != null) {
+				conn.responded = true;
+			}
+
 			switch (state) {
 			case AsyncCommand.AUTH_READ_HEADER:
 				readAuthHeader(byteBuffer);
+				break;
+
+			case AsyncCommand.CONFIRM_READ:
+				if (confirm.read(byteBuffer)) {
+					confirm = null;
+					finish();
+				}
 				break;
 
 			case AsyncCommand.AUTH_READ_BODY:
@@ -305,6 +337,8 @@ public final class NettyConnector extends AsyncConnector {
 			X509Certificate cert = (X509Certificate)session.getPeerCertificates()[0];
 
 			Connection.validateServerCertificate(tlsPolicy, tlsName, cert);
+			connector.conn.tls13 = Connection.isTls13(session);
+			connector.conn.confirm = Connection.needsConfirmation(session);
 
 			if (connector.state == AsyncCommand.TLS_HANDSHAKE) {
 				connector.channelActive();

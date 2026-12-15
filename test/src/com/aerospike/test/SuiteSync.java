@@ -94,6 +94,7 @@ import com.aerospike.test.sync.query.TestTopKQuery;
 import com.aerospike.test.sync.query.TestTopKRejections;
 import com.aerospike.test.sync.query.TestTopKRequestEncoding;
 import com.aerospike.test.sync.query.TestVectorExp;
+import com.aerospike.test.tls.TestTlsProtocol;
 import com.aerospike.test.util.Args;
 import com.aerospike.client.AerospikeClientIndexTypeTest;
 
@@ -167,7 +168,8 @@ import com.aerospike.client.AerospikeClientIndexTypeTest;
 	TestTopKRequestEncoding.class,
 	TestVectorExp.class,
 	TestTopKQuery.class,
-	AerospikeClientIndexTypeTest.class
+	AerospikeClientIndexTypeTest.class,
+	TestTlsProtocol.class
 })
 public class SuiteSync {
 	public static IAerospikeClient client = null;
