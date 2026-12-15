@@ -69,6 +69,7 @@ public class ThreadModeTest {
 	private final List<String> events = new CopyOnWriteArrayList<>();
 	private final AtomicReference<Host[]> snapshot = new AtomicReference<>();
 	private final List<Provider> providers = new ArrayList<>();
+	private final CopyOnWriteArrayList<Thread> callers = new CopyOnWriteArrayList<>();
 
 	@Before
 	public void setUp() {
@@ -84,9 +85,16 @@ public class ThreadModeTest {
 	}
 
 	@After
-	public void tearDown() {
+	public void tearDown() throws InterruptedException {
 		for (Provider provider : providers) {
 			provider.release.countDown();
+		}
+
+		for (Thread thread : callers) {
+			if (thread != Thread.currentThread()) {
+				thread.join(10000);
+				assertFalse(thread.getName(), thread.isAlive());
+			}
 		}
 		Log.setCallback(null);
 		Log.setLevel(Log.Level.INFO);
@@ -119,6 +127,7 @@ public class ThreadModeTest {
 			int call = calls.incrementAndGet();
 			String name = Thread.currentThread().getName();
 			threads.add(name);
+			callers.addIfAbsent(Thread.currentThread());
 			events.add("refresh " + call);
 			long begin = System.nanoTime();
 
