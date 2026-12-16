@@ -19,9 +19,11 @@ package com.aerospike.client.discovery;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
+import java.io.IOException;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketException;
@@ -68,6 +70,7 @@ public final class StubDnsServer implements AutoCloseable {
 	private final List<String> tcpQueries = new CopyOnWriteArrayList<>();
 	private volatile boolean silent;
 	private volatile boolean truncated;
+	private final Socket reserved;
 	private ServerSocket tcp;
 	private Thread tcpThread;
 
@@ -80,7 +83,30 @@ public final class StubDnsServer implements AutoCloseable {
 	 */
 	public StubDnsServer(boolean silent) throws SocketException {
 		this.silent = silent;
-		this.socket = new DatagramSocket(0, InetAddress.getLoopbackAddress());
+
+		// Hold the same TCP port, bound but not listening, so a later hangTcp() can always take it.
+		DatagramSocket udp = null;
+		Socket tcpPort = null;
+
+		for (int i = 0; tcpPort == null; i++) {
+			udp = new DatagramSocket(0, InetAddress.getLoopbackAddress());
+			Socket s = new Socket();
+
+			try {
+				s.bind(new InetSocketAddress(InetAddress.getLoopbackAddress(), udp.getLocalPort()));
+				tcpPort = s;
+			}
+			catch (IOException ioe) {
+				closeQuietly(s);
+				udp.close();
+
+				if (i == 9) {
+					throw new SocketException("No loopback port free for both UDP and TCP");
+				}
+			}
+		}
+		this.socket = udp;
+		this.reserved = tcpPort;
 		this.thread = new Thread(this::run, "stub-dns");
 		this.thread.setDaemon(true);
 		this.thread.start();
@@ -106,6 +132,7 @@ public final class StubDnsServer implements AutoCloseable {
 	 * Listen on the same TCP port and never answer. Connections complete in the backlog.
 	 */
 	public StubDnsServer hangTcp() throws Exception {
+		reserved.close();
 		tcp = new ServerSocket(socket.getLocalPort(), 50, InetAddress.getLoopbackAddress());
 		return this;
 	}
@@ -114,6 +141,7 @@ public final class StubDnsServer implements AutoCloseable {
 	 * Answer over TCP on the same port, with the records and without truncation.
 	 */
 	public StubDnsServer serveTcp() throws Exception {
+		reserved.close();
 		tcp = new ServerSocket(socket.getLocalPort(), 50, InetAddress.getLoopbackAddress());
 		tcpThread = new Thread(this::runTcp, "stub-dns-tcp");
 		tcpThread.setDaemon(true);
@@ -374,6 +402,8 @@ public final class StubDnsServer implements AutoCloseable {
 
 	@Override
 	public void close() throws Exception {
+		reserved.close();
+
 		if (tcp != null) {
 			tcp.close();
 		}
@@ -382,6 +412,14 @@ public final class StubDnsServer implements AutoCloseable {
 
 		if (tcpThread != null) {
 			tcpThread.join(1000);
+		}
+	}
+
+	private static void closeQuietly(Socket s) {
+		try {
+			s.close();
+		}
+		catch (IOException ignore) {
 		}
 	}
 }
