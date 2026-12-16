@@ -37,6 +37,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * In-process DNS server on a loopback UDP port, for tests. Answers A, AAAA and SRV queries from
@@ -84,25 +85,35 @@ public final class StubDnsServer implements AutoCloseable {
 	public StubDnsServer(boolean silent) throws SocketException {
 		this.silent = silent;
 
+		// Take a port below the ephemeral ranges (49152 on macOS, 32768 on Linux): on macOS a client's
+		// wildcard socket can be given the port of a loopback-only server, and then receives its own query.
 		// Hold the same TCP port, bound but not listening, so a later hangTcp() can always take it.
 		DatagramSocket udp = null;
 		Socket tcpPort = null;
 
 		for (int i = 0; tcpPort == null; i++) {
-			udp = new DatagramSocket(0, InetAddress.getLoopbackAddress());
+			if (i == 100) {
+				throw new SocketException("No loopback port free for both UDP and TCP");
+			}
+
+			int port = ThreadLocalRandom.current().nextInt(20000, 32000);
+
+			try {
+				udp = new DatagramSocket(port, InetAddress.getLoopbackAddress());
+			}
+			catch (SocketException se) {
+				continue;
+			}
+
 			Socket s = new Socket();
 
 			try {
-				s.bind(new InetSocketAddress(InetAddress.getLoopbackAddress(), udp.getLocalPort()));
+				s.bind(new InetSocketAddress(InetAddress.getLoopbackAddress(), port));
 				tcpPort = s;
 			}
 			catch (IOException ioe) {
 				closeQuietly(s);
 				udp.close();
-
-				if (i == 9) {
-					throw new SocketException("No loopback port free for both UDP and TCP");
-				}
 			}
 		}
 		this.socket = udp;
