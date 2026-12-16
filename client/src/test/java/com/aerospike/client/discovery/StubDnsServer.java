@@ -17,10 +17,13 @@
 package com.aerospike.client.discovery;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.ServerSocket;
+import java.net.Socket;
 import java.net.SocketException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -30,6 +33,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * In-process DNS server on a loopback UDP port, for tests. Answers A, AAAA and SRV queries from
@@ -52,6 +56,7 @@ public final class StubDnsServer implements AutoCloseable {
 	private final List<String> queries = new CopyOnWriteArrayList<>();
 	private volatile boolean silent;
 	private volatile boolean truncated;
+	private final Socket reserved;
 	private ServerSocket tcp;
 
 	public StubDnsServer() throws SocketException {
@@ -63,7 +68,40 @@ public final class StubDnsServer implements AutoCloseable {
 	 */
 	public StubDnsServer(boolean silent) throws SocketException {
 		this.silent = silent;
-		this.socket = new DatagramSocket(0, InetAddress.getLoopbackAddress());
+
+		// Take a port below the ephemeral ranges (49152 on macOS, 32768 on Linux): on macOS a client's
+		// wildcard socket can be given the port of a loopback-only server, and then receives its own query.
+		// Hold the same TCP port, bound but not listening, so a later hangTcp() can always take it.
+		DatagramSocket udp = null;
+		Socket tcpPort = null;
+
+		for (int i = 0; tcpPort == null; i++) {
+			if (i == 100) {
+				throw new SocketException("No loopback port free for both UDP and TCP");
+			}
+
+			int port = ThreadLocalRandom.current().nextInt(20000, 32000);
+
+			try {
+				udp = new DatagramSocket(port, InetAddress.getLoopbackAddress());
+			}
+			catch (SocketException se) {
+				continue;
+			}
+
+			Socket s = new Socket();
+
+			try {
+				s.bind(new InetSocketAddress(InetAddress.getLoopbackAddress(), port));
+				tcpPort = s;
+			}
+			catch (IOException ioe) {
+				closeQuietly(s);
+				udp.close();
+			}
+		}
+		this.socket = udp;
+		this.reserved = tcpPort;
 		this.thread = new Thread(this::run, "stub-dns");
 		this.thread.setDaemon(true);
 		this.thread.start();
@@ -89,6 +127,7 @@ public final class StubDnsServer implements AutoCloseable {
 	 * Listen on the same TCP port and never answer. Connections complete in the backlog.
 	 */
 	public StubDnsServer hangTcp() throws Exception {
+		reserved.close();
 		tcp = new ServerSocket(socket.getLocalPort(), 50, InetAddress.getLoopbackAddress());
 		return this;
 	}
@@ -276,10 +315,20 @@ public final class StubDnsServer implements AutoCloseable {
 
 	@Override
 	public void close() throws Exception {
+		reserved.close();
+
 		if (tcp != null) {
 			tcp.close();
 		}
 		socket.close();
 		thread.join(1000);
+	}
+
+	private static void closeQuietly(Socket s) {
+		try {
+			s.close();
+		}
+		catch (IOException ignore) {
+		}
 	}
 }

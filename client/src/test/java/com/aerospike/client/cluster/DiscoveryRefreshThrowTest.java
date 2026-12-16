@@ -17,6 +17,7 @@
 package com.aerospike.client.cluster;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
@@ -97,7 +98,15 @@ public class DiscoveryRefreshThrowTest {
 	}
 
 	@Before
-	public void setUp() {
+	public void setUp() throws InterruptedException {
+		// Close does not join the tend thread, so one from an earlier test can still log a warning.
+		for (Thread thread : Thread.getAllStackTraces().keySet()) {
+			if (thread.getName().equals("tend")) {
+				thread.join(10000);
+				assertFalse("tend thread from an earlier client still running", thread.isAlive());
+			}
+		}
+
 		Log.setLevel(Log.Level.WARN);
 		Log.setCallback((level, message) -> {
 			if (level == Log.Level.WARN) {
