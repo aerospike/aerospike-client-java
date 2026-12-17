@@ -17,11 +17,19 @@ that link with the GNU Crypto library
 AerospikeClient can now be configured to use either GNU Crypto or Bouncy Castle.
 Bouncy Castle uses a MIT based license.
 
+The crypto library is selected with a Maven profile. Each variant has its own
+source folder holding `com/aerospike/client/util/Crypto.java`, and the profile
+adds that folder to the build and declares only its own library:
+
+| Profile | Source folder | Dependency | Jar |
+| --- | --- | --- | --- |
+| `gnu` (default) | `client/src/main/crypto-gnu` | `org.gnu:gnu-crypto` | `aerospike-client-jdk{8,21}-<version>.jar` |
+| `bouncycastle` | `client/src/main/crypto-bouncycastle` | `org.bouncycastle:bcprov-jdk18on` | `aerospike-client-bc-jdk{8,21}-<version>.jar` |
+
 Usage:
 
-    ./set_crypto gnu | bouncycastle
+    mvn install                    # gnu
+    mvn install -Pbouncycastle     # bouncycastle
 
-Examples:
-
-    ./set_crypto gnu
-    ./set_crypto bouncycastle
+Pass the same profile to every later Maven command that should use it (for
+example `cd test && mvn test -Pbouncycastle -DskipTests=false`).

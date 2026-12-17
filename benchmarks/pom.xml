@@ -64,12 +64,6 @@
     <profile>
       <id>bouncycastle</id>
 
-      <activation>
-        <file>
-          <exists>../bouncycastle.config</exists>
-        </file>
-      </activation>
-
       <properties>
         <crypto.type>-bc</crypto.type>
       </properties>

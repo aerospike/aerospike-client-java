@@ -78,12 +78,6 @@
   <profiles>
     <profile>
       <id>bouncycastle</id>
-      <activation>
-        <file>
-          <exists>../bouncycastle.config</exists>
-        </file>
-      </activation>
-
       <properties>
         <crypto.type>-bc</crypto.type>
       </properties>
@@ -103,6 +97,18 @@
             <version>3.2.0</version> <!-- or newer -->
             <executions>
               <execution>
+                <id>add-crypto-source</id>
+                <phase>generate-sources</phase>
+                <goals>
+                  <goal>add-source</goal>
+                </goals>
+                <configuration>
+                  <sources>
+                    <source>${project.basedir}/src/main/crypto-bouncycastle</source>
+                  </sources>
+                </configuration>
+              </execution>
+              <execution>
                 <id>attach-custom-pom</id>
                 <phase>package</phase>
                 <goals>
@@ -116,25 +122,6 @@
                     </artifact>
                   </artifacts>
                 </configuration>
-              </execution>
-            </executions>
-          </plugin>
-
-          <plugin>
-            <artifactId>maven-antrun-plugin</artifactId>
-            <version>3.1.0</version>
-            <executions>
-              <execution>
-                <id>copy-dev-files</id>
-                <phase>process-resources</phase>
-                <configuration>
-                  <target>
-                    <copy file="crypto/bouncycastle/Crypto.java" tofile="src/main/java/com/aerospike/client/util/Crypto.java" overwrite="true"/>
-                  </target>
-                </configuration>
-                <goals>
-                  <goal>run</goal>
-                </goals>
               </execution>
             </executions>
           </plugin>
@@ -168,6 +155,18 @@
             <version>3.2.0</version> <!-- or newer -->
             <executions>
               <execution>
+                <id>add-crypto-source</id>
+                <phase>generate-sources</phase>
+                <goals>
+                  <goal>add-source</goal>
+                </goals>
+                <configuration>
+                  <sources>
+                    <source>${project.basedir}/src/main/crypto-gnu</source>
+                  </sources>
+                </configuration>
+              </execution>
+              <execution>
                 <id>attach-custom-pom</id>
                 <phase>package</phase>
                 <goals>
@@ -181,25 +180,6 @@
                     </artifact>
                   </artifacts>
                 </configuration>
-              </execution>
-            </executions>
-          </plugin>
-
-          <plugin>
-            <artifactId>maven-antrun-plugin</artifactId>
-            <version>3.1.0</version>
-            <executions>
-              <execution>
-                <id>copy-dev-files</id>
-                <phase>process-resources</phase>
-                <configuration>
-                  <target>
-                    <copy file="crypto/gnu/Crypto.java" tofile="src/main/java/com/aerospike/client/util/Crypto.java" overwrite="true"/>
-                  </target>
-                </configuration>
-                <goals>
-                  <goal>run</goal>
-                </goals>
               </execution>
             </executions>
           </plugin>

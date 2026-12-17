@@ -23,16 +23,8 @@ function update_version() {
 
 function main() {
   VERSION=$1
-  BUILD_TYPE=$2
 
-  # If version has been set using set_crypto we are honoring that setting
-  if [ -f "bouncycastle.config" ]; then
-    BUILD_TYPE="bouncycastle"
-  elif [ -f "gnu.config" ]; then
-    BUILD_TYPE="gnu"
-  fi
-
-  update_version $VERSION $BUILD_TYPE
+  update_version $VERSION
 }
 
 #

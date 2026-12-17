@@ -35,17 +35,10 @@ inputs:
 runs:
   using: "composite"
   steps:
-    # Using script to set profile since we would like to have the sticky effect. Set it once and have it
-    # remain for remainder of the job
-    - name: Stage crypto
-      shell: bash
-      run: |
-        ./set_crypto ${{ inputs.crypto-type }}
-
-    # Running build install
+    # Running build install with the crypto profile
     - name: Build
       shell: bash
-      run: mvn clean install
+      run: mvn clean install -P ${{ inputs.crypto-type }}
 
     # Starting test bench
     - name: Run Aerospike
@@ -94,9 +87,9 @@ runs:
       working-directory: test
       run: |
         if [ "${{ inputs.enable-tls }}" = "true" ]; then
-          mvn test -DskipTests=false "-Dargs=-tls -netty -h 127.0.0.1:aerospike-tls:4333 -p 4333"
+          mvn test -P ${{ inputs.crypto-type }} -DskipTests=false "-Dargs=-tls -netty -h 127.0.0.1:aerospike-tls:4333 -p 4333"
         else
-          mvn test -DskipTests=false
+          mvn test -P ${{ inputs.crypto-type }} -DskipTests=false
         fi
 
     - name: Run examples
