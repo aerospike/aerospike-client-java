@@ -65,11 +65,13 @@ public class BatchPolicy extends Policy {
 	 * </li>
 	 * </ul>
 	 * <p>
-	 * The aerospike-client-jdk21 artifact ignores this field and always issues sync batch node
-	 * requests in parallel virtual threads.
+	 * This field is honoured by the JDK 8 artifact (aerospike-client-jdk8) and ignored by the
+	 * JDK 21 artifact (aerospike-client-jdk21), which always issues sync batch node requests in
+	 * parallel virtual threads. It is deprecated because the JDK 21 artifact ignores it.
 	 * <p>
 	 * Default: 1
 	 */
+	@Deprecated
 	public int maxConcurrentThreads = 1;
 
 	/**

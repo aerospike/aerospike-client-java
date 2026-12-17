@@ -561,11 +561,13 @@ public class ClientPolicy {
 	 * </pre>
 	 * Daemon threads automatically terminate when the program terminates.
 	 * <p>
-	 * The aerospike-client-jdk21 artifact ignores this field and runs these commands in virtual
-	 * threads.
+	 * This field is honoured by the JDK 8 artifact (aerospike-client-jdk8) and ignored by the
+	 * JDK 21 artifact (aerospike-client-jdk21), which runs these commands in virtual threads.
+	 * It is deprecated because the JDK 21 artifact ignores it.
 	 * <p>
 	 * Default: null (use Executors.newCachedThreadPool)
 	 */
+	@Deprecated
 	public ExecutorService threadPool;
 
 	/**
@@ -577,10 +579,13 @@ public class ClientPolicy {
 	 * terminates.  Shutdown is recommended, but not absolutely required if threadPool is
 	 * constructed to use daemon threads.
 	 * <p>
-	 * The aerospike-client-jdk21 artifact ignores this field.
+	 * This field is honoured by the JDK 8 artifact (aerospike-client-jdk8) and ignored by the
+	 * JDK 21 artifact (aerospike-client-jdk21). It is deprecated because the JDK 21 artifact
+	 * ignores it.
 	 * <p>
 	 * Default: false
 	 */
+	@Deprecated
 	public boolean sharedThreadPool;
 
 	/**
