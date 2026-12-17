@@ -88,6 +88,7 @@
         <crypto.forbidden.package>gnu/crypto</crypto.forbidden.package>
         <crypto.forbidden.artifact>gnu-crypto</crypto.forbidden.artifact>
         <crypto.pom>bouncycastle_pom.xml</crypto.pom>
+        <crypto.src>crypto-bouncycastle</crypto.src>
       </properties>
 
       <dependencies>
@@ -148,6 +149,7 @@
         <crypto.forbidden.package>org/bouncycastle</crypto.forbidden.package>
         <crypto.forbidden.artifact>org.bouncycastle</crypto.forbidden.artifact>
         <crypto.pom>gnu_pom.xml</crypto.pom>
+        <crypto.src>crypto-gnu</crypto.src>
       </properties>
 
       <dependencies>
@@ -403,7 +405,7 @@
           <show>public</show>
           <splitindex>true</splitindex>
           <bottom>Copyright &#169; 2012&#x2013;{currentYear} Aerospike, Inc. All rights reserved.</bottom>
-          <sourcepath>${basedir}/src/main/java</sourcepath>
+          <sourcepath>${basedir}/src/main/java;${basedir}/src/main/${jdk.src};${basedir}/src/main/${crypto.src}</sourcepath>
           <sourceFileIncludes>
             <include>com/aerospike/client/*</include>
             <include>com/aerospike/client/cdt/*</include>
