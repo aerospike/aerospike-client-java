@@ -128,8 +128,10 @@ Results:
 
 Every returned host is an IP address, never a hostname, so the client does no further name
 resolution when it seeds from the result. Hosts are deduplicated and returned in the same
-order for the same DNS answers. Queries go through the JDK DNS provider
-(`com.sun.jndi.dns.DnsContextFactory`, module `jdk.naming.dns`); the provider starts no thread.
+order for the same DNS answers. On aerospike-client-jdk21, queries go through the JDK DNS provider
+(`com.sun.jndi.dns.DnsContextFactory`, module `jdk.naming.dns`). On aerospike-client-jdk8, queries go
+over UDP, with a TCP retry of a truncated answer, to `servers` or to the system resolvers, read once
+from the configuration of the JDK DNS provider. The provider starts no thread.
 
 Deadline: the provider needs periodic refresh and runs in either execution mode. `timeout_ms`
 must not exceed `refresh_timeout_ms` (`ClientPolicy.discoveryRefreshTimeout`) in `thread` mode,

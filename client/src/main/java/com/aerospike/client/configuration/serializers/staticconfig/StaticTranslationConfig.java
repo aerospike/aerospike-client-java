@@ -17,6 +17,8 @@
 
 package com.aerospike.client.configuration.serializers.staticconfig;
 
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -38,9 +40,9 @@ public class StaticTranslationConfig {
     public static final String STATIC_MAP = "static-map";
     public static final String PORT_MAP = "port-map";
     public static final String PASS_THROUGH = "pass-through";
-    public static final List<String> PROVIDERS = List.of(STATIC_MAP, PORT_MAP, PASS_THROUGH);
+    public static final List<String> PROVIDERS = Collections.unmodifiableList(Arrays.asList(STATIC_MAP, PORT_MAP, PASS_THROUGH));
 
-    private static final List<String> ON_MISS = List.of("pass_through", "strict");
+    private static final List<String> ON_MISS = Collections.unmodifiableList(Arrays.asList("pass_through", "strict"));
 
     /**
      * {@code provider}: {@code static-map}, {@code port-map}, {@code pass-through} or a name

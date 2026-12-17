@@ -46,7 +46,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 @Command(
 	name = Constants.ASBENCH_COMMAND,
@@ -1357,9 +1356,7 @@ public class AerospikeBenchmark implements Callable<Integer>, Log.Callback {
 	}
 
 	private ExecutorService getExecutorService() {
-		return useVirtualThreads
-			? Executors.newVirtualThreadPerTaskExecutor()
-			: Executors.newFixedThreadPool(this.numberOfThreads);
+		return ThreadPools.create(useVirtualThreads, this.numberOfThreads);
 	}
 
 	private void showBatchNodes(IAerospikeClient client) {

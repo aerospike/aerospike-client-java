@@ -25,6 +25,8 @@ import static org.junit.Assert.fail;
 
 import java.net.InetAddress;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -124,7 +126,7 @@ public class TestL2Topology extends TestBase {
 		private final List<Host> seeds;
 
 		CountingSeedProvider(Host... seeds) {
-			this.seeds = List.of(seeds);
+			this.seeds = Arrays.asList(seeds);
 		}
 
 		@Override
@@ -162,7 +164,7 @@ public class TestL2Topology extends TestBase {
 		private final long sleepMillis;
 
 		BlockingSeedProvider(int slowFrom, long sleepMillis, Host... seeds) {
-			this.seeds = List.of(seeds);
+			this.seeds = Arrays.asList(seeds);
 			this.slowFrom = slowFrom;
 			this.sleepMillis = sleepMillis;
 		}
@@ -373,7 +375,7 @@ public class TestL2Topology extends TestBase {
 		}
 
 		System.out.println("L2-N6-CN-FALLBACK certShape=" + L2Topology.tlsCertShape + " warnings=" + cnFallbackWarnings());
-		assertEquals(List.of(), cnFallbackWarnings());
+		assertEquals(Collections.emptyList(), cnFallbackWarnings());
 	}
 
 	/**
@@ -691,7 +693,7 @@ public class TestL2Topology extends TestBase {
 				" providerThreads=" + new HashSet<>(provider.threads));
 			assertEquals(2, provider.calls.size());
 			assertEquals(1, provider.returned.get());
-			assertEquals(Set.of("discovery"), new HashSet<>(provider.threads));
+			assertEquals(new HashSet<>(Arrays.asList("discovery")), new HashSet<>(provider.threads));
 
 			L2Topology.setListener(victim.proxy, true);
 			disabledProxy = null;
@@ -769,13 +771,13 @@ public class TestL2Topology extends TestBase {
 			assertTrue("Constructed in " + elapsed + "ms, budget " + budget + "ms", elapsed <= budget);
 
 			assertTrue("Late first result not published",
-				L2Topology.waitFor(() -> List.of(seed, late).equals(List.of(ClusterInternals.seeds(client)))));
+				L2Topology.waitFor(() -> Arrays.asList(seed, late).equals(Arrays.asList(ClusterInternals.seeds(client)))));
 			System.out.println("L2-THREAD-STARTUP constructedMs=" + elapsed + " budgetMs=" + budget + " nodes=" + nodes +
-				" seedsAtConstruction=" + List.of(fallback) + " seedsAfterLateRefresh=" + List.of(ClusterInternals.seeds(client)));
+				" seedsAtConstruction=" + Arrays.asList(fallback) + " seedsAfterLateRefresh=" + Arrays.asList(ClusterInternals.seeds(client)));
 			assertTrue(nodes > 0);
 			assertEquals(0, returned);
 			assertEquals(seed, fallback[0]);
-			assertFalse(List.of(fallback).contains(late));
+			assertFalse(Arrays.asList(fallback).contains(late));
 
 			L2Topology.waitNodes(client, L2Topology.nodeNames());
 			L2Topology.assertAllPartitionsOwned("thread-startup", client);
@@ -918,7 +920,7 @@ public class TestL2Topology extends TestBase {
 
 		try (AerospikeClient client = new AerospikeClient(policy, L2Topology.seed())) {
 			L2Topology.waitFor(() -> {
-				assertEquals(List.of(seed.name), L2Topology.nodeNames(client));
+				assertEquals(Arrays.asList(seed.name), L2Topology.nodeNames(client));
 
 				for (L2Node peer : peers) {
 					if (misses(peer).size() < MISS_RETRIES) {
@@ -941,7 +943,7 @@ public class TestL2Topology extends TestBase {
 					assertTrue(part + " not in: " + message, message.contains(part));
 				}
 			}
-			assertEquals(List.of(seed.name), L2Topology.nodeNames(client));
+			assertEquals(Arrays.asList(seed.name), L2Topology.nodeNames(client));
 			assertSeedKeysWork(row, client, seed);
 		}
 	}

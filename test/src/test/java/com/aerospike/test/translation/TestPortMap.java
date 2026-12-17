@@ -22,6 +22,8 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -39,6 +41,7 @@ import com.aerospike.client.Record;
 import com.aerospike.client.discovery.PortMapAddressTranslator;
 import com.aerospike.client.discovery.TranslationMissMode;
 import com.aerospike.client.policy.ClientPolicy;
+import com.aerospike.test.util.TestMaps;
 
 /**
  * port-map translator against both nodes, each reachable only through its port-map entry.
@@ -76,7 +79,7 @@ public class TestPortMap {
 	@Test
 	public void hostPortKeysJoinBothNodes() throws Exception {
 		ClientPolicy policy = policy();
-		policy.addressTranslator = new PortMapAddressTranslator(Map.of(
+		policy.addressTranslator = new PortMapAddressTranslator(TestMaps.of(
 			addressA, host + ':' + portA, addressB, host + ':' + portB));
 		assertJoins("n2-host-port-keys", policy);
 	}
@@ -84,7 +87,7 @@ public class TestPortMap {
 	@Test
 	public void nodeNameKeysJoinBothNodes() throws Exception {
 		ClientPolicy policy = policy();
-		policy.addressTranslator = new PortMapAddressTranslator(Map.of(
+		policy.addressTranslator = new PortMapAddressTranslator(TestMaps.of(
 			nodeA, host + ':' + portA, nodeB, host + ':' + portB));
 		assertJoins("node-name-keys", policy);
 	}
@@ -92,13 +95,13 @@ public class TestPortMap {
 	@Test
 	public void strictUnmappedNodeNeverCreated() throws Exception {
 		ClientPolicy policy = policy();
-		policy.addressTranslator = new PortMapAddressTranslator(Map.of(addressA, host + ':' + portA));
+		policy.addressTranslator = new PortMapAddressTranslator(TestMaps.of(addressA, host + ':' + portA));
 		policy.translationOnMiss = TranslationMissMode.STRICT;
 
 		try (AerospikeClient client = client(policy)) {
 			for (int i = 0; i < MISS_TENDS; i++) {
 				Thread.sleep(TEND_INTERVAL);
-				assertEquals(List.of(nodeA), nodeNames(client));
+				assertEquals(Arrays.asList(nodeA), nodeNames(client));
 			}
 
 			List<String> misses = new ArrayList<>();
@@ -131,7 +134,7 @@ public class TestPortMap {
 
 			List<String> names = nodeNames(client);
 			System.out.println("PORT-MAP-RESULT " + name + " nodes=" + names.size() + ' ' + names);
-			assertEquals(List.of(nodeA, nodeB), names);
+			assertEquals(Arrays.asList(nodeA, nodeB), names);
 
 			Map<String,Integer> owners = assertAllPartitionsOwned(name, client);
 			assertEquals(owners.toString(), 2, owners.size());
@@ -143,7 +146,7 @@ public class TestPortMap {
 				assertEquals(i, record.getInt("v"));
 			}
 			System.out.println("PORT-MAP-KEYS " + name + " written=" + KEY_COUNT + " read=" + KEY_COUNT);
-			assertEquals(List.of(), warnings);
+			assertEquals(Collections.emptyList(), warnings);
 		}
 	}
 }

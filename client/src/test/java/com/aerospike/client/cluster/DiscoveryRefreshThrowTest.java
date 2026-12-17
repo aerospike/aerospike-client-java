@@ -30,6 +30,7 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -78,7 +79,7 @@ public class DiscoveryRefreshThrowTest {
 			if (index >= 0 && index < errors.length) {
 				throw ThrowingProvider.<RuntimeException>sneaky(errors[index]);
 			}
-			return List.of(seed);
+			return Arrays.asList(seed);
 		}
 
 		@Override

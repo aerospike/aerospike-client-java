@@ -29,9 +29,10 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 
 import org.junit.After;
 import org.junit.Before;
@@ -41,9 +42,10 @@ import com.aerospike.client.AerospikeClient;
 import com.aerospike.client.AerospikeException;
 import com.aerospike.client.Host;
 import com.aerospike.client.Log;
+import com.aerospike.client.TestMaps;
 import com.aerospike.client.command.Buffer;
-import com.aerospike.client.discovery.Endpoint;
 import com.aerospike.client.discovery.Endpoint.SourceList;
+import com.aerospike.client.discovery.Endpoint;
 import com.aerospike.client.discovery.PortMapAddressTranslator;
 import com.aerospike.client.discovery.TranslationMissMode;
 import com.aerospike.client.policy.ClientPolicy;
@@ -89,7 +91,7 @@ public class PortMapTranslationTest {
 
 	@Test
 	public void strictMissNamesPortMap() {
-		PortMapAddressTranslator translator = new PortMapAddressTranslator(Map.of("10.0.0.1:3000", "lb.example.com:30001"));
+		PortMapAddressTranslator translator = new PortMapAddressTranslator(TestMaps.of("10.0.0.1:3000", "lb.example.com:30001"));
 		Endpoint advertised = new Endpoint("BB9030011AC4202", "db2", "10.0.0.1", 4333, SourceList.ALTERNATE);
 
 		AerospikeException.TranslationMiss tm = assertThrows(AerospikeException.TranslationMiss.class,
@@ -100,7 +102,7 @@ public class PortMapTranslationTest {
 
 	@Test
 	public void passThroughMissKeepsAdvertisedEndpoint() {
-		PortMapAddressTranslator translator = new PortMapAddressTranslator(Map.of("10.0.0.1:3000", "lb.example.com:30001"));
+		PortMapAddressTranslator translator = new PortMapAddressTranslator(TestMaps.of("10.0.0.1:3000", "lb.example.com:30001"));
 		Host host = Cluster.translate(translator, TranslationMissMode.PASS_THROUGH,
 			new Endpoint("BB9030011AC4202", "db2", "10.0.0.9", 3000, SourceList.STANDARD));
 
@@ -110,7 +112,7 @@ public class PortMapTranslationTest {
 
 	@Test
 	public void hitThroughClusterKeepsTlsName() {
-		PortMapAddressTranslator translator = new PortMapAddressTranslator(Map.of("BB9020011AC4202", "lb.example.com:30001"));
+		PortMapAddressTranslator translator = new PortMapAddressTranslator(TestMaps.of("BB9020011AC4202", "lb.example.com:30001"));
 		Host host = Cluster.translate(translator, TranslationMissMode.STRICT,
 			new Endpoint("BB9020011AC4202", "db1", "10.0.0.1", 3000, SourceList.STANDARD));
 
@@ -121,7 +123,7 @@ public class PortMapTranslationTest {
 	@Test
 	public void clusterNamesTranslatorPortMap() throws Exception {
 		ClientPolicy policy = policy();
-		policy.addressTranslator = new PortMapAddressTranslator(Map.of());
+		policy.addressTranslator = new PortMapAddressTranslator(TestMaps.of());
 		client = new AerospikeClient(policy, new Host("127.0.0.1", 1));
 
 		assertEquals("port-map", client.getCluster().translatorName());
@@ -132,7 +134,7 @@ public class PortMapTranslationTest {
 		FakeNode b = server("BB9B", "[]");
 		FakeNode a = server("BB9A", "[[BB9B,,[10.0.0.2:3000]],[BB9C,,[10.0.0.3:3000]]]");
 		ClientPolicy policy = policy();
-		policy.addressTranslator = new PortMapAddressTranslator(Map.of(
+		policy.addressTranslator = new PortMapAddressTranslator(TestMaps.of(
 			"10.0.0.2:3000", "127.0.0.1:" + b.port(), "10.0.0.3:3000", "127.0.0.1:" + b.port()));
 		Node seed = node(policy, a);
 
@@ -143,7 +145,7 @@ public class PortMapTranslationTest {
 		assertEquals(0, b.accepted.get());
 		assertEquals(-1, seed.getPeersGeneration());
 
-		List<String> collisions = warnings().stream().filter(m -> m.startsWith("Error -26,")).toList();
+		List<String> collisions = warnings().stream().filter(m -> m.startsWith("Error -26,")).collect(Collectors.toList());
 		assertEquals(warnings().toString(), 2, collisions.size());
 		assertEquals(warnings().toString(), 4, warnings().size());
 
@@ -158,7 +160,7 @@ public class PortMapTranslationTest {
 		FakeNode c = server("BB9C", "[]");
 		FakeNode a = server("BB9A", "[[BB9B,,[10.0.0.2:3000]],[BB9C,,[10.0.0.3:3000]]]");
 		ClientPolicy policy = policy();
-		policy.addressTranslator = new PortMapAddressTranslator(Map.of(
+		policy.addressTranslator = new PortMapAddressTranslator(TestMaps.of(
 			"10.0.0.2:3000", "127.0.0.1:" + b.port(), "BB9C", "127.0.0.1:" + c.port()));
 		Node seed = node(policy, a);
 
@@ -169,7 +171,7 @@ public class PortMapTranslationTest {
 		assertEquals(2, peers.nodes.size());
 		assertEquals(new Host("127.0.0.1", b.port()), peers.nodes.get("BB9B").getHost());
 		assertEquals(new Host("127.0.0.1", c.port()), peers.nodes.get("BB9C").getHost());
-		assertEquals(List.of(), warnings());
+		assertEquals(Collections.emptyList(), warnings());
 	}
 
 	private static void assertNames(String message, String... parts) {

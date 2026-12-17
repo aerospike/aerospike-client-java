@@ -1018,6 +1018,16 @@ public final class Packer {
 		offset += 2;
 	}
 
+	public void packRawShort(int val) {
+		// WARNING. This method is not compatible with message pack standard.
+		if (buffer == null) {
+			offset += 2;
+			return;
+		}
+		Buffer.shortToBytes(val, buffer, offset);
+		offset += 2;
+	}
+
 	private void packByte(int type, int val) {
 		if (buffer == null) {
 			offset += 2;
@@ -1084,5 +1094,11 @@ public final class Packer {
 
 	public byte[] getBuffer() {
 		return buffer;
+	}
+
+	public byte[] toByteArray() {
+		byte[] target = new byte[offset];
+		System.arraycopy(buffer, 0, target, 0, offset);
+		return target;
 	}
 }

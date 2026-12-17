@@ -18,18 +18,47 @@ package com.aerospike.client.policy;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertNotSame;
+import static org.junit.Assert.assertTrue;
+
+import java.util.Arrays;
+
+import javax.net.ssl.SSLContext;
 
 import org.junit.Test;
 
 /**
- * Default TLS protocols: TLSv1.2 and TLSv1.3.
+ * Default TLS protocols: TLSv1.2 and TLSv1.3 when the JVM supports TLSv1.3, otherwise TLSv1.2.
  */
 public class TlsPolicyTest {
+	private static final String[] TLS12 = new String[] {"TLSv1.2"};
 	private static final String[] TLS12_TLS13 = new String[] {"TLSv1.2", "TLSv1.3"};
 
 	@Test
 	public void defaultIsTls12AndTls13() {
 		assertArrayEquals(TLS12_TLS13, new TlsPolicy().protocols);
+	}
+
+	@Test
+	public void defaultIncludesTls13WhenSupported() {
+		assertArrayEquals(TLS12_TLS13,
+			TlsPolicy.defaultProtocols(new String[] {"TLSv1.3", "TLSv1.2", "TLSv1.1", "TLSv1", "SSLv3", "SSLv2Hello"}));
+		assertArrayEquals(TLS12_TLS13, TlsPolicy.defaultProtocols(new String[] {"TLSv1.3"}));
+	}
+
+	@Test
+	public void defaultIsTls12WhenTls13NotSupported() {
+		assertArrayEquals(TLS12,
+			TlsPolicy.defaultProtocols(new String[] {"TLSv1.2", "TLSv1.1", "TLSv1", "SSLv3", "SSLv2Hello"}));
+		assertArrayEquals(TLS12, TlsPolicy.defaultProtocols(new String[0]));
+		assertArrayEquals(TLS12, TlsPolicy.defaultProtocols(null));
+	}
+
+	@Test
+	public void newPolicyUsesJvmDefault() throws Exception {
+		String[] supported = SSLContext.getDefault().getSupportedSSLParameters().getProtocols();
+		assertTrue("Test JVM does not support TLSv1.3", Arrays.asList(supported).contains("TLSv1.3"));
+		assertArrayEquals(TLS12_TLS13, new TlsPolicy().protocols);
+		assertArrayEquals(TlsPolicy.defaultProtocols(supported), new TlsPolicy().protocols);
 	}
 
 	@Test

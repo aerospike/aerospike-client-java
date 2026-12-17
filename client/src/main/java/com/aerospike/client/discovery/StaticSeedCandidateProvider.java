@@ -16,6 +16,8 @@
  */
 package com.aerospike.client.discovery;
 
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
 import com.aerospike.client.Host;
@@ -31,7 +33,7 @@ public final class StaticSeedCandidateProvider implements SeedCandidateProvider 
 	 * Initialize provider with fixed seed hosts.
 	 */
 	public StaticSeedCandidateProvider(Host... hosts) {
-		this.hosts = List.of(hosts);
+		this.hosts = Collections.unmodifiableList(Arrays.asList(hosts.clone()));
 	}
 
 	/**

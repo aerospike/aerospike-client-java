@@ -176,7 +176,11 @@ public class AerospikeClient implements IAerospikeClient, Closeable {
 
 	/**
 	 * Default scan policy that is used when scan command policy is null.
+	 *
+	 * @deprecated Use {@link #getQueryPolicyDefault()} with {@link #query(QueryPolicy, Statement, QueryListener)}
+	 * and a {@link Statement} with no filter (primary index query) instead. It will eventually be removed.
 	 */
+	@Deprecated
 	public final ScanPolicy scanPolicyDefault;
 	private ScanPolicy mergedScanPolicyDefault;
 
@@ -488,14 +492,21 @@ public class AerospikeClient implements IAerospikeClient, Closeable {
 
 	/**
 	 * Return scan policy default. Use when the policy will not be modified.
+	 *
+	 * @deprecated Use {@link #getQueryPolicyDefault()} with {@link #query(QueryPolicy, Statement, QueryListener)}
+	 * and a {@link Statement} with no filter (primary index query) instead. It will eventually be removed.
 	 */
+	@Deprecated
 	public final ScanPolicy getScanPolicyDefault() {
 		return scanPolicyDefault;
 	}
 
 	/**
 	 * Copy scan policy default. Use when the policy will be modified for use in a specific command.
+	 *
+	 * @deprecated Use {@link #copyQueryPolicyDefault()} with query methods instead. It will eventually be removed.
 	 */
+	@Deprecated
 	public final ScanPolicy copyScanPolicyDefault() {
 		return new ScanPolicy(scanPolicyDefault);
 	}

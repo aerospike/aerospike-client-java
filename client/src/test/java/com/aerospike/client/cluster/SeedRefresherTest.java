@@ -23,6 +23,7 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -107,7 +108,7 @@ public class SeedRefresherTest {
 
 		for (Throwable t : throwables) {
 			provider.error = t;
-			provider.result = call -> (t == null)? null : List.of(B);
+			provider.result = call -> (t == null)? null : Arrays.asList(B);
 			r.tend(2, 1000);
 			assertSame(lastGood, snapshot.get());
 		}
@@ -117,7 +118,7 @@ public class SeedRefresherTest {
 		assertEquals(4, warnings.size());
 
 		provider.error = null;
-		provider.result = call -> List.of(B);
+		provider.result = call -> Arrays.asList(B);
 		r.tend(3, 1000);
 		assertArrayEquals(new Host[] {B}, snapshot.get());
 	}
@@ -131,7 +132,7 @@ public class SeedRefresherTest {
 		assertArrayEquals(new Host[] {A}, snapshot.get());
 
 		provider.sleepMillis = 100;
-		provider.result = call -> List.of(B);
+		provider.result = call -> Arrays.asList(B);
 
 		long begin = System.nanoTime();
 		r.tend(2, 1000);
@@ -143,13 +144,13 @@ public class SeedRefresherTest {
 		assertFalse(r.isTripped());
 		assertEquals(1, warnings.size());
 
-		provider.result = call -> List.of(C);
+		provider.result = call -> Arrays.asList(C);
 		r.tend(3, 1000);
 		assertEquals(2, r.getOverrunCount());
 		assertArrayEquals(new Host[] {C}, snapshot.get());
 
 		provider.sleepMillis = 0;
-		provider.result = call -> List.of(A);
+		provider.result = call -> Arrays.asList(A);
 		r.tend(4, 1000);
 		assertEquals(0, r.getOverrunCount());
 		assertArrayEquals(new Host[] {A}, snapshot.get());
@@ -182,7 +183,7 @@ public class SeedRefresherTest {
 		assertArrayEquals(new Host[] {A}, snapshot.get());
 
 		provider.sleepMillis = 40;
-		provider.result = call -> List.of(B);
+		provider.result = call -> Arrays.asList(B);
 
 		for (int i = 1; i <= SeedRefresher.MAX_OVERRUNS; i++) {
 			r.tend(1 + i, 1000);
@@ -195,7 +196,7 @@ public class SeedRefresherTest {
 		assertEquals(1, errors.size());
 
 		provider.sleepMillis = 0;
-		provider.result = call -> List.of(C);
+		provider.result = call -> Arrays.asList(C);
 		int calls = provider.calls.get();
 
 		for (int tendCount = 10; tendCount < 100; tendCount++) {

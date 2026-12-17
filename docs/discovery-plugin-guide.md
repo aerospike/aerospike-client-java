@@ -318,11 +318,11 @@ static final class HostListSeedProvider implements SeedCandidateProvider {
 		for (Object host : (List<?>)options.get("hosts")) {
 			list.addAll(Host.parseServiceHosts((String)host));
 		}
-		this.hosts = List.copyOf(list);
+		this.hosts = Collections.unmodifiableList(new ArrayList<>(list));
 	}
 
 	void setHosts(List<Host> hosts) {
-		this.hosts = List.copyOf(hosts);
+		this.hosts = Collections.unmodifiableList(new ArrayList<>(hosts));
 	}
 
 	@Override

@@ -21,6 +21,8 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -127,8 +129,8 @@ public class TestTranslationCollision {
 			List<String> names = nodeNames(client);
 			System.out.println("COLLISION-RESULT control nodes=" + names.size() + ' ' + names +
 				" collisionWarnings=" + collisionWarnings().size());
-			assertEquals(List.of(controlA, controlB), names);
-			assertEquals(List.of(), collisionWarnings());
+			assertEquals(Arrays.asList(controlA, controlB), names);
+			assertEquals(Collections.emptyList(), collisionWarnings());
 			assertEquals(controlPortB, client.getCluster().getNode(controlB).getHost().port);
 		}
 	}
@@ -157,7 +159,7 @@ public class TestTranslationCollision {
 		try (AerospikeClient client = new AerospikeClient(policy, new Host(host, portA))) {
 			for (int i = 0; i < COLLISION_TENDS; i++) {
 				Thread.sleep(TEND_INTERVAL);
-				assertEquals(List.of(nodeA), nodeNames(client));
+				assertEquals(Arrays.asList(nodeA), nodeNames(client));
 			}
 
 			List<String> collisions = collisionWarnings();

@@ -177,7 +177,7 @@ public class TestL5DriverTls {
 		command.addAll(Arrays.asList(args));
 		command.addAll(Arrays.asList("-storetype", "PKCS12", "-storepass", PASS));
 		Process process = new ProcessBuilder(command).directory(dir.toFile()).redirectErrorStream(true).start();
-		String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+		String output = new String(readAll(process.getInputStream()), StandardCharsets.UTF_8);
 
 		if (process.waitFor() != 0) {
 			throw new IOException("keytool " + String.join(" ", args) + ": " + output);
@@ -202,7 +202,7 @@ public class TestL5DriverTls {
 		ByteArrayOutputStream err = new ByteArrayOutputStream();
 		Thread errReader = new Thread(() -> {
 			try {
-				process.getErrorStream().transferTo(err);
+				copy(process.getErrorStream(), err);
 			}
 			catch (IOException e) {
 			}
@@ -212,7 +212,7 @@ public class TestL5DriverTls {
 		try (OutputStream in = process.getOutputStream()) {
 			in.write(stdin.getBytes(StandardCharsets.UTF_8));
 		}
-		String stdout = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+		String stdout = new String(readAll(process.getInputStream()), StandardCharsets.UTF_8);
 
 		if (! process.waitFor(60, TimeUnit.SECONDS)) {
 			process.destroyForcibly();
@@ -222,7 +222,22 @@ public class TestL5DriverTls {
 		Result result = new Result();
 		result.status = process.exitValue();
 		result.stdout = stdout;
-		result.stderr = err.toString(StandardCharsets.UTF_8);
+		result.stderr = new String(err.toByteArray(), StandardCharsets.UTF_8);
 		return result;
+	}
+
+	private static byte[] readAll(InputStream in) throws IOException {
+		ByteArrayOutputStream out = new ByteArrayOutputStream();
+		copy(in, out);
+		return out.toByteArray();
+	}
+
+	private static void copy(InputStream in, OutputStream out) throws IOException {
+		byte[] buf = new byte[4096];
+		int n;
+
+		while ((n = in.read(buf)) != -1) {
+			out.write(buf, 0, n);
+		}
 	}
 }

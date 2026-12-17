@@ -388,6 +388,12 @@ public abstract class SyncCommand extends Command {
 		dataBuffer = new byte[dataOffset];
 	}
 
+	protected void sizeBuffer(int size) {
+		if (size > dataBuffer.length) {
+			dataBuffer = new byte[size];
+		}
+	}
+
 	protected boolean retryBatch(
 		Cluster cluster,
 		int socketTimeout,

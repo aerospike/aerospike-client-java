@@ -358,7 +358,7 @@ public abstract class Exp {
 	 * Exp.ge(Exp.deviceSize(), Exp.val(100 * 1024))
 	 * }</pre>
 	 */
-	@Deprecated(since = "9.1.0", forRemoval = true)
+	@Deprecated
 	public static Exp deviceSize() {
 		return new Cmd(DEVICE_SIZE);
 	}
@@ -376,7 +376,7 @@ public abstract class Exp {
 	 * Exp.ge(Exp.memorySize(), Exp.val(100 * 1024))
 	 * }</pre>
 	 */
-	@Deprecated(since = "9.1.0", forRemoval = true)
+	@Deprecated
 	public static Exp memorySize() {
 		return new Cmd(MEMORY_SIZE);
 	}
@@ -479,7 +479,7 @@ public abstract class Exp {
 	 * This legacy comparison uses POSIX regex and is not Unicode/DBCS-aware; the string-package
 	 * equivalent uses ICU regex and provides consistent Unicode handling across the string ops.
 	 */
-	@Deprecated(since = "10.4.0", forRemoval = true)
+	@Deprecated
 	public static Exp regexCompare(String regex, int flags, Exp bin) {
 		return new Regex(bin, regex, flags);
 	}

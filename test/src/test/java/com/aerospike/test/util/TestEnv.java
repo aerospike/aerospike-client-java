@@ -16,6 +16,9 @@
  */
 package com.aerospike.test.util;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -74,7 +77,7 @@ public final class TestEnv {
 		command.add(get("ENV_CTL"));
 		command.addAll(Arrays.asList(verb));
 		Process process = new ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.INHERIT).start();
-		String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
+		String output = new String(readAll(process.getInputStream()), StandardCharsets.UTF_8).trim();
 
 		if (! process.waitFor(CONTROL_WAIT_SECONDS, TimeUnit.SECONDS)) {
 			process.destroyForcibly();
@@ -85,5 +88,16 @@ public final class TestEnv {
 			throw new IllegalStateException(command + " exited with " + process.exitValue() + ": " + output);
 		}
 		return output;
+	}
+
+	private static byte[] readAll(InputStream in) throws IOException {
+		ByteArrayOutputStream out = new ByteArrayOutputStream();
+		byte[] buf = new byte[4096];
+		int n;
+
+		while ((n = in.read(buf)) != -1) {
+			out.write(buf, 0, n);
+		}
+		return out.toByteArray();
 	}
 }

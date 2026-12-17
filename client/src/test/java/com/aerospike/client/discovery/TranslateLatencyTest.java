@@ -21,12 +21,12 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.util.Arrays;
-import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.Test;
 
+import com.aerospike.client.TestMaps;
 import com.aerospike.client.discovery.Endpoint.SourceList;
 
 /**
@@ -52,12 +52,12 @@ public class TranslateLatencyTest {
 
 	@Test
 	public void staticMapP99UnderTarget() {
-		measure("static-map", new StaticMapAddressTranslator(Map.of("10.0.0.1", "192.168.1.1", "10.0.0.2", "192.168.1.2")), 2);
+		measure("static-map", new StaticMapAddressTranslator(TestMaps.of("10.0.0.1", "192.168.1.1", "10.0.0.2", "192.168.1.2")), 2);
 	}
 
 	@Test
 	public void portMapP99UnderTarget() {
-		measure("port-map", new PortMapAddressTranslator(Map.of("10.0.0.1:3000", "lb.example.com:30001",
+		measure("port-map", new PortMapAddressTranslator(TestMaps.of("10.0.0.1:3000", "lb.example.com:30001",
 			"[2001:db8::1]:3000", "lb.example.com:30002", "BB9B", "lb.example.com:30003")), 3);
 	}
 
@@ -73,7 +73,7 @@ public class TranslateLatencyTest {
 			long end = System.nanoTime() + spinNanos;
 
 			while (System.nanoTime() < end) {
-				Thread.onSpinWait();
+				Thread.yield();
 			}
 			return Optional.empty();
 		};

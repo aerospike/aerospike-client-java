@@ -125,7 +125,7 @@ public class Info {
 	 * @param policy	info command configuration parameters, pass in null for defaults
 	 * @param node		server node
 	 */
-	@Deprecated(since="8.1.0")
+	@Deprecated
 	public static Map<String,String> request(InfoPolicy policy, Node node) throws AerospikeException {
 		int timeout = (policy == null) ? DEFAULT_TIMEOUT : policy.timeout;
 		Connection conn = node.getConnection(timeout);
@@ -343,6 +343,7 @@ public class Info {
 	public byte[] buffer;
 	public int length;
 	public int offset;
+	public StringBuilder sb;
 
 	//-------------------------------------------------------
 	// Constructor

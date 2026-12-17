@@ -27,6 +27,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,8 +40,9 @@ import org.junit.Test;
 import com.aerospike.client.AerospikeClient;
 import com.aerospike.client.Host;
 import com.aerospike.client.Log;
-import com.aerospike.client.discovery.AwsEc2TagSeedCandidateProvider;
+import com.aerospike.client.TestMaps;
 import com.aerospike.client.discovery.AwsEc2TagSeedCandidateProvider.AddressField;
+import com.aerospike.client.discovery.AwsEc2TagSeedCandidateProvider;
 import com.aerospike.client.discovery.SeedCandidateProvider;
 import com.aerospike.client.discovery.SeedMergePolicy;
 import com.aerospike.client.policy.ClientPolicy;
@@ -75,8 +77,8 @@ public class YamlAwsTagsDiscoveryConfigTest {
 			provider.getTlsName() + " timeout=" + provider.getTimeout() + " endpoint=" + provider.getEndpoint());
 
 		Map<String,List<String>> filters = new LinkedHashMap<>();
-		filters.put("tag:aerospike-cluster", List.of("prod-a", "prod-b"));
-		filters.put("subnet-id", List.of("subnet-0123"));
+		filters.put("tag:aerospike-cluster", Arrays.asList("prod-a", "prod-b"));
+		filters.put("subnet-id", Arrays.asList("subnet-0123"));
 		assertEquals("eu-west-1", provider.getRegion());
 		assertEquals(filters, provider.getFilters());
 		assertEquals(AddressField.PUBLIC_DNS, provider.getAddressField());
@@ -94,7 +96,7 @@ public class YamlAwsTagsDiscoveryConfigTest {
 		AwsEc2TagSeedCandidateProvider provider = (AwsEc2TagSeedCandidateProvider)policy.seedCandidateProvider;
 
 		assertEquals("us-east-1", provider.getRegion());
-		assertEquals(Map.of("tag:aerospike-cluster", List.of("prod-a")), provider.getFilters());
+		assertEquals(TestMaps.of("tag:aerospike-cluster", Arrays.asList("prod-a")), provider.getFilters());
 		assertEquals(AddressField.PRIVATE_IP, provider.getAddressField());
 		assertEquals(AwsEc2TagSeedCandidateProvider.DEFAULT_PORT, provider.getPort());
 		assertNull(provider.getTlsName());

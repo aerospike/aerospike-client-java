@@ -22,9 +22,10 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -47,6 +48,7 @@ import com.aerospike.client.discovery.Endpoint;
 import com.aerospike.client.discovery.TranslationMissMode;
 import com.aerospike.client.policy.ClientPolicy;
 import com.aerospike.client.policy.WritePolicy;
+import com.aerospike.test.util.TestMaps;
 import com.aerospike.test.util.TestEnv;
 
 /**
@@ -137,7 +139,7 @@ public class TestTranslationOnMiss {
 	@Test
 	public void identityIpMapStrictJoinsBothNodes() throws Exception {
 		ClientPolicy policy = policy();
-		policy.ipMap = Map.of(host, host);
+		policy.ipMap = TestMaps.of(host, host);
 		policy.translationOnMiss = TranslationMissMode.STRICT;
 		assertJoins("ipmap-identity-strict", policy);
 	}
@@ -179,10 +181,10 @@ public class TestTranslationOnMiss {
 
 			List<String> names = nodeNames(client);
 			System.out.println("ON-MISS-RESULT " + name + " nodes=" + names.size() + ' ' + names);
-			assertEquals(List.of(nodeA, nodeB), names);
+			assertEquals(Arrays.asList(nodeA, nodeB), names);
 
 			if (missTranslator == null) {
-				assertEquals(List.of(), missWarnings());
+				assertEquals(Collections.emptyList(), missWarnings());
 				return;
 			}
 
@@ -203,7 +205,7 @@ public class TestTranslationOnMiss {
 		try (AerospikeClient client = new AerospikeClient(policy, new Host(host, portA))) {
 			for (int i = 0; i < MISS_TENDS; i++) {
 				Thread.sleep(TEND_INTERVAL);
-				assertEquals(List.of(nodeA), nodeNames(client));
+				assertEquals(Arrays.asList(nodeA), nodeNames(client));
 			}
 
 			List<String> misses = missWarnings();

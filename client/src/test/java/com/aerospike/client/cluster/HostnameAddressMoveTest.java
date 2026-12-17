@@ -31,6 +31,8 @@ import java.net.BindException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -162,7 +164,7 @@ public class HostnameAddressMoveTest {
 		assertEquals(1, cluster.getNodes().length);
 		assertFalse(node.isActive());
 		assertEquals(0, sampler.stop());
-		assertEquals(List.of("Move node " + A + ' ' + hostname + " from 127.0.0.1 " + port + " to " +
+		assertEquals(Arrays.asList("Move node " + A + ' ' + hostname + " from 127.0.0.1 " + port + " to " +
 			node(cluster, A).getHost()), moves());
 	}
 
@@ -245,7 +247,7 @@ public class HostnameAddressMoveTest {
 				assertTrue("tend " + i + ' ' + name, onAddress(cluster, name, first));
 			}
 		}
-		assertEquals(List.of(), moves());
+		assertEquals(Collections.emptyList(), moves());
 
 		tend(cluster);
 		assertTrue(onAddress(cluster, A, second));
@@ -281,7 +283,7 @@ public class HostnameAddressMoveTest {
 		assertNull(node(cluster, A));
 		assertNull(node(cluster, B));
 		assertTrue(onAddress(cluster, C, first));
-		assertEquals(List.of(), moves());
+		assertEquals(Collections.emptyList(), moves());
 	}
 
 	/**
@@ -485,7 +487,7 @@ public class HostnameAddressMoveTest {
 			assertSame("tend " + i, node, node(cluster, A));
 		}
 		assertEquals(lookups, GuardedResolverProvider.lookups(hostname));
-		assertEquals(List.of(), moves());
+		assertEquals(Collections.emptyList(), moves());
 
 		tend(cluster);
 		assertTrue(onAddress(cluster, A, second));
@@ -513,7 +515,7 @@ public class HostnameAddressMoveTest {
 			tend(cluster);
 			assertSame("failed tend " + i + " after recovery", node, node(cluster, A));
 		}
-		assertEquals(List.of(), moves());
+		assertEquals(Collections.emptyList(), moves());
 
 		tend(cluster);
 		assertTrue(onAddress(cluster, A, second));
@@ -555,7 +557,7 @@ public class HostnameAddressMoveTest {
 		assertFalse(node.isActive());
 		tend(cluster);
 		assertTrue(ownsPartitions(cluster, A, second));
-		assertEquals(List.of("Move node " + A + ' ' + hostname + " from " + node.getHost() + " to " + moved.getHost()),
+		assertEquals(Arrays.asList("Move node " + A + ' ' + hostname + " from " + node.getHost() + " to " + moved.getHost()),
 			moves());
 	}
 
@@ -580,7 +582,7 @@ public class HostnameAddressMoveTest {
 
 		assertTrue("tend took " + elapsed + "ms", elapsed >= 200 - 10 && elapsed < 200 + MARGIN);
 		assertSame(node, node(cluster, A));
-		assertEquals(List.of(), moves());
+		assertEquals(Collections.emptyList(), moves());
 	}
 
 	@Test
@@ -603,7 +605,7 @@ public class HostnameAddressMoveTest {
 			assertEquals("tend " + i, i >= 3, other.connections() > connections);
 		}
 		assertNull(node(cluster, B));
-		assertEquals(List.of(), moves());
+		assertEquals(Collections.emptyList(), moves());
 	}
 
 	@Test
@@ -636,7 +638,7 @@ public class HostnameAddressMoveTest {
 			cluster.nodesMap.remove(B);
 			holder.close();
 		}
-		assertEquals(List.of(), moves());
+		assertEquals(Collections.emptyList(), moves());
 		assertTrue(warnings().toString(), warnings().stream().anyMatch(w -> w.contains(A) && w.contains(B) &&
 			w.contains(second.getHostAddress())));
 	}
@@ -657,7 +659,7 @@ public class HostnameAddressMoveTest {
 			assertSame("tend " + i, node, node(cluster, A));
 		}
 		assertEquals(lookups, GuardedResolverProvider.lookups());
-		assertEquals(List.of(), moves());
+		assertEquals(Collections.emptyList(), moves());
 	}
 
 	@Test
@@ -678,7 +680,7 @@ public class HostnameAddressMoveTest {
 			assertSame("tend " + i, node, node(cluster, A));
 		}
 		assertEquals(0, other.connections());
-		assertEquals(List.of(), moves());
+		assertEquals(Collections.emptyList(), moves());
 	}
 
 	@Test
@@ -706,7 +708,7 @@ public class HostnameAddressMoveTest {
 		assertFalse(node.isActive());
 		assertEquals(1, cluster.getNodes().length);
 		assertTrue(moved.connections() > 0);
-		assertEquals(List.of("Move node " + A + ' ' + hostname + " from 127.0.0.1 " + port + " to " +
+		assertEquals(Arrays.asList("Move node " + A + ' ' + hostname + " from 127.0.0.1 " + port + " to " +
 			replacement.getHost()), moves());
 	}
 
@@ -726,7 +728,7 @@ public class HostnameAddressMoveTest {
 
 				for (Node n : cluster.getNodes()) {
 					if (! names.add(n.getName())) {
-						duplicates.add(message + ": " + List.of(cluster.getNodes()));
+						duplicates.add(message + ": " + Arrays.asList(cluster.getNodes()));
 					}
 				}
 			}
@@ -740,7 +742,7 @@ public class HostnameAddressMoveTest {
 
 		assertEquals(second, node(cluster, A).getAddress().getAddress());
 		assertEquals(1, cluster.getNodes().length);
-		assertEquals(List.of(), duplicates);
+		assertEquals(Collections.emptyList(), duplicates);
 	}
 
 	@Test
@@ -770,13 +772,13 @@ public class HostnameAddressMoveTest {
 			assertSame("tend " + i, node, node(cluster, A));
 			assertEquals("tend " + i, connections, a2.connections());
 		}
-		assertEquals(List.of(), moves());
+		assertEquals(Collections.emptyList(), moves());
 
 		b.setPeersGeneration(4);
 		tend(cluster);
 		assertTrue(onAddress(cluster, A, second));
 		assertEquals(1, moves().size());
-		assertEquals(List.of(), replaces());
+		assertEquals(Collections.emptyList(), replaces());
 	}
 
 	@Test
@@ -806,7 +808,7 @@ public class HostnameAddressMoveTest {
 		assertEquals(Thread.currentThread().getName(), during.iterator().next());
 		Set<String> started = new HashSet<>(during);
 		started.removeAll(before);
-		assertEquals(Set.of(), started);
+		assertEquals(Collections.emptySet(), started);
 	}
 
 	/**
@@ -977,7 +979,7 @@ public class HostnameAddressMoveTest {
 						movedB = true;
 					}
 				}
-				Thread.onSpinWait();
+				Thread.yield();
 			}
 		}
 

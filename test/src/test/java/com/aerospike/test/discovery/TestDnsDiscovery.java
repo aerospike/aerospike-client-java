@@ -173,7 +173,7 @@ public class TestDnsDiscovery {
 				List<String> names = nodeNames(client);
 				System.out.println("DNS-DISCOVERY-RESULT outage nodes=" + names.size() + ' ' + names +
 					" refreshFailures=" + failures.size() + " connected=" + client.isConnected());
-				assertEquals(List.of(nodeA, nodeB), names);
+				assertEquals(Arrays.asList(nodeA, nodeB), names);
 				assertTrue(messages.stream().noneMatch(m -> m.startsWith("Seed candidate provider exceeded tend deadline")));
 				assertKeysWork("outage", client);
 			}
@@ -229,27 +229,27 @@ public class TestDnsDiscovery {
 
 		try (AerospikeClient client = new AerospikeClient(policy)) {
 			assertJoins("change-before", client);
-			assertFalse(List.of(ClusterInternals.seeds(client)).contains(nodeC));
+			assertFalse(Arrays.asList(ClusterInternals.seeds(client)).contains(nodeC));
 			int from = resolvedThreads.size();
 			control("set-change-srv", "node-c");
 
 			try {
 				String changed = await(() -> messages.stream().filter(m -> m.startsWith(RESOLVED) &&
 					m.contains(hostC + " " + portC)).findFirst().orElse(null));
-				await(() -> List.of(ClusterInternals.seeds(client)).contains(nodeC)? Boolean.TRUE : null);
+				await(() -> Arrays.asList(ClusterInternals.seeds(client)).contains(nodeC)? Boolean.TRUE : null);
 				Set<String> threads = new HashSet<>(resolvedThreads.subList(from, resolvedThreads.size()));
 				List<String> names = nodeNames(client);
 				System.out.println("DNS-DISCOVERY-RESULT change mode=" + mode + " '" + changed + "' seeds=" +
-					List.of(ClusterInternals.seeds(client)) + " resolvedOn=" + threads + " nodes=" + names);
-				assertEquals(Set.of(thread), threads);
-				assertEquals(List.of(nodeA, nodeB), names);
+					Arrays.asList(ClusterInternals.seeds(client)) + " resolvedOn=" + threads + " nodes=" + names);
+				assertEquals(new HashSet<>(Arrays.asList(thread)), threads);
+				assertEquals(Arrays.asList(nodeA, nodeB), names);
 				assertKeysWork("change", client);
 			}
 			finally {
 				control("set-change-srv", "node-a", "node-b");
 				DnsSeedCandidateProvider check = DnsSeedCandidateProvider.builder().names(CHANGE_NAME)
 					.recordType(RecordType.SRV).servers(server).build();
-				List<Host> restored = List.of(new Host(hostA, port), new Host(hostB, port));
+				List<Host> restored = Arrays.asList(new Host(hostA, port), new Host(hostB, port));
 				await(() -> new HashSet<>(check.refreshSeedCandidates(new SeedCandidateContext(null, new Host[0], 0)))
 					.equals(new HashSet<>(restored))? Boolean.TRUE : null);
 			}
@@ -275,7 +275,7 @@ public class TestDnsDiscovery {
 
 		System.out.println("DNS-DISCOVERY-RESULT " + name + " seeds='" + seeds + "' nodes=" + names.size() + ' ' + names +
 			" ownedPartitions=" + owned + '/' + Node.PARTITIONS);
-		assertEquals(List.of(nodeA, nodeB), names);
+		assertEquals(Arrays.asList(nodeA, nodeB), names);
 		assertEquals(Node.PARTITIONS, owned);
 		assertKeysWork(name, client);
 		return seeds;
@@ -331,7 +331,7 @@ public class TestDnsDiscovery {
 		for (int i = 0; i < hostPorts.length; i += 2) {
 			hosts.add(hostPorts[i] + " " + hostPorts[i + 1]);
 		}
-		return RESOLVED + List.of(name) + " resolved to " + hosts;
+		return RESOLVED + Arrays.asList(name) + " resolved to " + hosts;
 	}
 
 	private static void control(String... verb) throws Exception {

@@ -633,6 +633,13 @@ public final class Pack {
 		packer.packInt(v1);
 		packer.packByteArray(expression.getBytes(), 0, expression.getBytes().length);
 
+		packer.createBuffer();
+
+		packer.packArrayBegin(3);
+		packer.packInt(command);
+		packer.packInt(v1);
+		packer.packByteArray(expression.getBytes(), 0, expression.getBytes().length);
+
 		return packer.getBuffer();
 	}
 

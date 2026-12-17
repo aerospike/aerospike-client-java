@@ -21,6 +21,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +32,7 @@ import org.junit.Test;
 import com.aerospike.client.AerospikeClient;
 import com.aerospike.client.AerospikeException;
 import com.aerospike.client.Host;
+import com.aerospike.client.TestMaps;
 import com.aerospike.client.configuration.YamlConfigProvider;
 import com.aerospike.client.discovery.StaticMapAddressTranslator;
 import com.aerospike.client.discovery.TranslationMissMode;
@@ -38,7 +40,7 @@ import com.aerospike.client.policy.ClientPolicy;
 
 public class DefaultTranslationTest {
 	private static final Host DEAD_SEED = new Host("127.0.0.1", 1);
-	private static final Map<String,String> IP_MAP = Map.of("10.0.0.1", "192.168.1.1", "node2.internal", "node2.external",
+	private static final Map<String,String> IP_MAP = TestMaps.of("10.0.0.1", "192.168.1.1", "node2.internal", "node2.external",
 		"2001:db8::1", "2001:db8::99");
 	private static final String PEERS = "peers-clear-std\t5,3000,[[BB9A,tls1,[10.0.0.1:3001,10.0.0.9]]," +
 		"[BB9B,,[node2.internal,node3.internal:3002]],[BB9C,,[[2001:db8::1]:3003,[2001:db8::2]]]]\n";
@@ -70,7 +72,7 @@ public class DefaultTranslationTest {
 		Set<Thread> before = Thread.getAllStackTraces().keySet();
 
 		try (AerospikeClient client = new AerospikeClient(policy, DEAD_SEED)) {
-			assertEquals(List.of("tend"), newThreadNames(before));
+			assertEquals(Arrays.asList("tend"), newThreadNames(before));
 
 			Cluster cluster = client.getCluster();
 			assertTrue(cluster.addressTranslator instanceof StaticMapAddressTranslator);
@@ -84,7 +86,7 @@ public class DefaultTranslationTest {
 			assertEquals(new Host("10.0.0.9", 3001), miss);
 			assertEquals("tls1", miss.tlsName);
 
-			assertEquals(List.of("tend"), newThreadNames(before));
+			assertEquals(Arrays.asList("tend"), newThreadNames(before));
 		}
 	}
 
@@ -113,11 +115,11 @@ public class DefaultTranslationTest {
 				assertEquals(describe(legacyPeers), describe(explicitPeers));
 
 				if (mode == TranslationMissMode.STRICT) {
-					assertEquals(List.of("BB9A [192.168.1.1 3001 'tls1']", "BB9B [node2.external 3000 '']",
+					assertEquals(Arrays.asList("BB9A [192.168.1.1 3001 'tls1']", "BB9B [node2.external 3000 '']",
 						"BB9C [2001:db8::99 3003 '']"), describe(legacyPeers));
 				}
 				else {
-					assertEquals(List.of("BB9A [192.168.1.1 3001 'tls1', 10.0.0.9 3000 'tls1']",
+					assertEquals(Arrays.asList("BB9A [192.168.1.1 3001 'tls1', 10.0.0.9 3000 'tls1']",
 						"BB9B [node2.external 3000 '', node3.internal 3002 '']",
 						"BB9C [2001:db8::99 3003 '', 2001:db8::2 3000 '']"), describe(legacyPeers));
 				}

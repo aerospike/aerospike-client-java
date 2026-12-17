@@ -8,10 +8,15 @@
     <artifactId>aerospike-parent</artifactId>
     <version>${revision}</version>
   </parent>
-  <artifactId>aerospike-client-jdk21</artifactId>
+  <artifactId>aerospike-client-${client.jdk}</artifactId>
   <packaging>jar</packaging>
 
-  <name>aerospike-client-jdk21</name>
+  <name>aerospike-client-${client.jdk}</name>
+
+  <properties>
+    <!-- Empty unless the coverage profile's JaCoCo agent sets it. -->
+    <argLine></argLine>
+  </properties>
 
   <dependencies>
     <dependency>
@@ -117,7 +122,7 @@
                 <configuration>
                   <artifacts>
                     <artifact>
-                      <file>${project.basedir}/deploy-resources/bouncycastle_pom.xml</file>
+                      <file>${project.build.directory}/deploy-resources/bouncycastle_pom.xml</file>
                       <type>pom</type>
                     </artifact>
                   </artifacts>
@@ -175,7 +180,7 @@
                 <configuration>
                   <artifacts>
                     <artifact>
-                      <file>${project.basedir}/deploy-resources/gnu_pom.xml</file>
+                      <file>${project.build.directory}/deploy-resources/gnu_pom.xml</file>
                       <type>pom</type>
                     </artifact>
                   </artifacts>
@@ -190,16 +195,83 @@
 
   <build>
     <!-- This just makes sure that the final jar that is  built has expected format. The pom will/can look differently -->
-    <finalName>aerospike-client${crypto.type}-jdk21-${project.version}</finalName>
+    <finalName>aerospike-client${crypto.type}-${client.jdk}-${project.version}</finalName>
 
     <plugins>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-compiler-plugin</artifactId>
-          <configuration>
-              <source>21</source>
-              <target>21</target>
-          </configuration>
+      </plugin>
+
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>build-helper-maven-plugin</artifactId>
+        <version>3.2.0</version>
+        <executions>
+          <execution>
+            <id>add-jdk-source</id>
+            <phase>generate-sources</phase>
+            <goals>
+              <goal>add-source</goal>
+            </goals>
+            <configuration>
+              <sources>
+                <source>${project.basedir}/src/main/${jdk.src}</source>
+              </sources>
+            </configuration>
+          </execution>
+          <execution>
+            <id>add-jdk-test-source</id>
+            <phase>generate-test-sources</phase>
+            <goals>
+              <goal>add-test-source</goal>
+            </goals>
+            <configuration>
+              <sources>
+                <source>${project.basedir}/src/test/${jdk.src}</source>
+              </sources>
+            </configuration>
+          </execution>
+          <execution>
+            <id>add-jdk-test-resource</id>
+            <phase>generate-test-resources</phase>
+            <goals>
+              <goal>add-test-resource</goal>
+            </goals>
+            <configuration>
+              <resources>
+                <resource>
+                  <directory>${project.basedir}/src/test/resources-${jdk.src}</directory>
+                </resource>
+              </resources>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+
+      <plugin>
+        <artifactId>maven-antrun-plugin</artifactId>
+        <version>3.1.0</version>
+        <executions>
+          <execution>
+            <!-- The publish POMs name the jdk21 artifacts; derive the selected JDK's copy under target. -->
+            <id>publish-poms</id>
+            <phase>process-resources</phase>
+            <goals>
+              <goal>run</goal>
+            </goals>
+            <configuration>
+              <target>
+                <copy todir="${project.build.directory}/deploy-resources" overwrite="true">
+                  <fileset dir="${project.basedir}/deploy-resources"/>
+                  <filterchain>
+                    <replacestring from="-jdk21&lt;/artifactId&gt;" to="-${client.jdk}&lt;/artifactId&gt;"/>
+                  </filterchain>
+                </copy>
+              </target>
+            </configuration>
+          </execution>
+        </executions>
       </plugin>
 
       <plugin>
@@ -207,6 +279,7 @@
         <artifactId>maven-surefire-plugin</artifactId>
         <configuration>
           <failIfNoTests>true</failIfNoTests>
+          <argLine>@{argLine} ${client.test.argLine}</argLine>
           <!-- Needs an aerospike-client-conformance checkout at the commit the workflows pin: -Dtest=ConformanceTest -Dconformance.dir=<path> -->
           <excludes>
             <exclude>**/*$*</exclude>

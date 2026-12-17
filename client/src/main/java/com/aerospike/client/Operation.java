@@ -60,7 +60,7 @@ public final class Operation {
 	 * the blob's current size. Note there is no "at the end" sentinel: an offset past the end
 	 * zero-pads the gap, so appending requires knowing the current blob size.
 	 */
-	@Deprecated(since = "10.4.0", forRemoval = true)
+	@Deprecated
 	public static Operation append(Bin bin) {
 		return new Operation(Type.APPEND, bin.name, bin.value);
 	}
@@ -75,7 +75,7 @@ public final class Operation {
 	 * This operation also accepts BLOB bins, which the string operations cannot target. For a blob
 	 * bin, use {@link com.aerospike.client.operation.BitOperation#insert} at byte offset {@code 0}.
 	 */
-	@Deprecated(since = "10.4.0", forRemoval = true)
+	@Deprecated
 	public static Operation prepend(Bin bin) {
 		return new Operation(Type.PREPEND, bin.name, bin.value);
 	}

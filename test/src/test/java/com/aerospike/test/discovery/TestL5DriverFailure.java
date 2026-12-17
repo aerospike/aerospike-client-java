@@ -21,6 +21,7 @@ import static org.junit.Assert.assertTrue;
 
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
+import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -55,11 +56,11 @@ public class TestL5DriverFailure {
 		String ready = L5Driver.ready(5, 1700000000000L, "10.4.0", "port-map");
 
 		out.writeIfOpen(t -> L5Driver.failure(3, 1, "before"));
-		assertEquals("", bytes.toString(StandardCharsets.UTF_8));
+		assertEquals("", new String(bytes.toByteArray(), StandardCharsets.UTF_8));
 
 		out.open(t -> ready);
 		out.writeIfOpen(t -> L5Driver.failure(9, 6, "after"));
-		assertEquals(ready + "\n" + L5Driver.failure(9, 6, "after") + "\n", bytes.toString(StandardCharsets.UTF_8));
+		assertEquals(ready + "\n" + L5Driver.failure(9, 6, "after") + "\n", new String(bytes.toByteArray(), StandardCharsets.UTF_8));
 	}
 
 	@Test
@@ -73,8 +74,8 @@ public class TestL5DriverFailure {
 		out.write(t -> log);
 		out.open(t -> ready);
 
-		assertEquals(ready + "\n", bytes.toString(StandardCharsets.UTF_8));
-		assertTrue(err.toString(StandardCharsets.UTF_8).contains(log));
+		assertEquals(ready + "\n", new String(bytes.toByteArray(), StandardCharsets.UTF_8));
+		assertTrue(new String(err.toByteArray(), StandardCharsets.UTF_8).contains(log));
 	}
 
 	@Test
@@ -96,7 +97,7 @@ public class TestL5DriverFailure {
 		for (Thread writer : writers) {
 			writer.join();
 		}
-		Matcher m = T.matcher(bytes.toString(StandardCharsets.UTF_8));
+		Matcher m = T.matcher(new String(bytes.toByteArray(), StandardCharsets.UTF_8));
 		long last = -1;
 		int lines = 0;
 
@@ -116,6 +117,11 @@ public class TestL5DriverFailure {
 	}
 
 	private static PrintStream stream(ByteArrayOutputStream bytes) {
-		return new PrintStream(bytes, true, StandardCharsets.UTF_8);
+		try {
+			return new PrintStream(bytes, true, StandardCharsets.UTF_8.name());
+		}
+		catch (UnsupportedEncodingException e) {
+			throw new IllegalStateException(e);
+		}
 	}
 }

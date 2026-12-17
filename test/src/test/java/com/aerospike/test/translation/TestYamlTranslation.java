@@ -22,6 +22,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -47,6 +48,7 @@ import com.aerospike.client.discovery.PortMapAddressTranslator;
 import com.aerospike.client.discovery.TranslationMissMode;
 import com.aerospike.client.policy.ClientPolicy;
 import com.aerospike.client.policy.WritePolicy;
+import com.aerospike.test.util.TestMaps;
 import com.aerospike.test.util.TestEnv;
 
 /**
@@ -160,7 +162,7 @@ public class TestYamlTranslation {
 			System.out.println("YAML-RESULT " + name + " translator=" + policy.addressTranslator.getClass().getSimpleName() +
 				" useServicesAlternate=" + policy.useServicesAlternate + " onMiss=" + policy.translationOnMiss +
 				" nodes=" + hosts.size() + ' ' + hosts);
-			assertEquals(Map.of(nodeA, host + ':' + portA, nodeB, host + ':' + portB), hosts);
+			assertEquals(TestMaps.of(nodeA, host + ':' + portA, nodeB, host + ':' + portB), hosts);
 
 			Map<String,Integer> owners = owners(client);
 			int unowned = unowned(client);
@@ -173,7 +175,7 @@ public class TestYamlTranslation {
 
 			assertKeysWork(name, client, nodeA);
 			System.out.println("YAML-WARNINGS " + name + ' ' + warnings);
-			assertEquals(List.of(), warnings);
+			assertEquals(Collections.emptyList(), warnings);
 		}
 	}
 

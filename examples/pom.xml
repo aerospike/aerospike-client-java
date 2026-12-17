@@ -16,7 +16,7 @@
   <dependencies>
     <dependency>
       <groupId>com.aerospike</groupId>
-      <artifactId>aerospike-client-jdk21</artifactId>
+      <artifactId>aerospike-client-${client.jdk}</artifactId>
     </dependency>
 
     <dependency>

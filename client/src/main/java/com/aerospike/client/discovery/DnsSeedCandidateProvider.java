@@ -33,10 +33,8 @@ import java.util.concurrent.TimeUnit;
 import javax.naming.CommunicationException;
 import javax.naming.Context;
 import javax.naming.NameNotFoundException;
-import javax.naming.NamingEnumeration;
 import javax.naming.NamingException;
 import javax.naming.ServiceUnavailableException;
-import javax.naming.directory.Attribute;
 import javax.naming.directory.DirContext;
 import javax.naming.directory.InitialDirContext;
 
@@ -56,17 +54,16 @@ import com.aerospike.client.Log;
  * priority (lowest first), then weight (highest first). Each record's target is resolved within
  * the same refresh by an A query, then an AAAA query when the target has no A record, and returned
  * as an IP address; a target that does not resolve in time is dropped and logged at warning level.
- * Addresses in the additional section of the SRV answer are not used: the JDK DNS provider exposes
- * only the answer section.</li>
+ * Addresses in the additional section of the SRV answer are not used.</li>
  * </ul>
  * Every returned host is an IP address literal, never a hostname, so the client does no further
  * name resolution when it seeds from the result. Hosts are deduplicated and returned in the same
  * order for the same DNS answers. {@link Builder#tlsName} is set on every host.
  * <p>
- * Queries go to {@link Builder#servers}, or to the system resolvers read once when the provider
- * is built, through the JDK DNS provider ({@code com.sun.jndi.dns.DnsContextFactory}, module
- * {@code jdk.naming.dns}). All I/O of one refresh is bounded by {@link Builder#timeout}, and the
- * provider starts no thread.
+ * Queries go over UDP, with a TCP retry of a truncated answer, to {@link Builder#servers}, or to
+ * the system resolvers read once when the provider is built from the configuration of the JDK DNS
+ * provider ({@code com.sun.jndi.dns.DnsContextFactory}). All I/O of one refresh is bounded by
+ * {@link Builder#timeout}, and the provider starts no thread.
  * <p>
  * The provider needs periodic refresh and runs in either
  * {@link com.aerospike.client.policy.ClientPolicy#discoveryExecutionMode}. {@link Builder#timeout}
@@ -130,7 +127,7 @@ public final class DnsSeedCandidateProvider implements SeedCandidateProvider {
 	private static final String FACTORY = "com.sun.jndi.dns.DnsContextFactory";
 	private static final String TIMEOUT_PROPERTY = "com.sun.jndi.dns.timeout.initial";
 	private static final String RETRIES_PROPERTY = "com.sun.jndi.dns.timeout.retries";
-	private static final String[] A_TYPES = new String[] {"A", "AAAA"};
+	private static final int[] A_TYPES = new int[] {DnsResolver.A, DnsResolver.AAAA};
 
 	private final List<String> names;
 	private final RecordType recordType;
@@ -138,8 +135,7 @@ public final class DnsSeedCandidateProvider implements SeedCandidateProvider {
 	private final String tlsName;
 	private final int timeout;
 	private final List<String> servers;
-	private final String providerUrl;
-	private final int serverCount;
+	private final DnsResolver resolver;
 
 	/**
 	 * Return a builder.
@@ -186,6 +182,8 @@ public final class DnsSeedCandidateProvider implements SeedCandidateProvider {
 		this.tlsName = builder.tlsName;
 		this.timeout = builder.timeout;
 
+		String providerUrl;
+
 		if (builder.servers != null && ! builder.servers.isEmpty()) {
 			StringBuilder sb = new StringBuilder();
 
@@ -196,21 +194,19 @@ public final class DnsSeedCandidateProvider implements SeedCandidateProvider {
 				sb.append(serverUrl(server));
 			}
 			this.servers = Collections.unmodifiableList(new ArrayList<>(builder.servers));
-			this.providerUrl = sb.toString();
-
-			try {
-				context(providerUrl, 1).close();
-			}
-			catch (NamingException e) {
-				throw new AerospikeException("DNS seed provider: JDK DNS provider " + FACTORY +
-					" is unavailable (module jdk.naming.dns): " + e, e);
-			}
+			providerUrl = sb.toString();
 		}
 		else {
 			this.servers = Collections.emptyList();
-			this.providerUrl = systemProviderUrl();
+			providerUrl = systemProviderUrl();
 		}
-		this.serverCount = providerUrl.split(" ").length;
+
+		try {
+			this.resolver = new DnsResolver(providerUrl);
+		}
+		catch (NamingException e) {
+			throw new AerospikeException("DNS seed provider: invalid DNS server: " + e, e);
+		}
 	}
 
 	private DnsSeedCandidateProvider(DnsSeedCandidateProvider other, int timeout) {
@@ -220,8 +216,7 @@ public final class DnsSeedCandidateProvider implements SeedCandidateProvider {
 		this.tlsName = other.tlsName;
 		this.timeout = timeout;
 		this.servers = other.servers;
-		this.providerUrl = other.providerUrl;
-		this.serverCount = other.serverCount;
+		this.resolver = other.resolver;
 	}
 
 	/**
@@ -297,7 +292,7 @@ public final class DnsSeedCandidateProvider implements SeedCandidateProvider {
 	private List<Host> resolveSrv(String name, long deadline) throws NamingException {
 		List<Srv> records = new ArrayList<>();
 
-		for (String value : query(name, "SRV", deadline)) {
+		for (String value : query(name, DnsResolver.SRV, deadline)) {
 			Srv srv = Srv.parse(value);
 
 			if (srv == null) {
@@ -356,7 +351,7 @@ public final class DnsSeedCandidateProvider implements SeedCandidateProvider {
 		List<String> addresses = new ArrayList<>();
 		NamingException error = null;
 
-		for (String type : A_TYPES) {
+		for (int type : A_TYPES) {
 			if (first && ! addresses.isEmpty()) {
 				break;
 			}
@@ -380,7 +375,7 @@ public final class DnsSeedCandidateProvider implements SeedCandidateProvider {
 		return addresses;
 	}
 
-	private List<String> query(String name, String type, long deadline) throws NamingException {
+	private List<String> query(String name, int type, long deadline) throws NamingException {
 		long remaining = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime());
 
 		if (remaining <= 0) {
@@ -388,24 +383,7 @@ public final class DnsSeedCandidateProvider implements SeedCandidateProvider {
 		}
 
 		// A truncated UDP answer is retried over TCP to every server with the same timeout again.
-		DirContext dir = context(providerUrl, Math.max(1, remaining / (2 * serverCount)));
-
-		try {
-			Attribute attr = dir.getAttributes(absolute(name), new String[] {type}).get(type);
-			List<String> values = new ArrayList<>();
-
-			if (attr != null) {
-				NamingEnumeration<?> e = attr.getAll();
-
-				while (e.hasMore()) {
-					values.add(e.next().toString());
-				}
-			}
-			return values;
-		}
-		finally {
-			dir.close();
-		}
+		return resolver.query(absolute(name), type, Math.max(1, remaining / (2 * resolver.serverCount())), deadline);
 	}
 
 	private static DirContext context(String url, long timeout) throws NamingException {

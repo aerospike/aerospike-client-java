@@ -29,6 +29,7 @@ import org.junit.Test;
 
 import com.aerospike.client.AerospikeException;
 import com.aerospike.client.Host;
+import com.aerospike.client.TestMaps;
 import com.aerospike.client.discovery.Endpoint.SourceList;
 
 public class PortMapAddressTranslatorTest {
@@ -47,7 +48,7 @@ public class PortMapAddressTranslatorTest {
 
 	@Test
 	public void hostPortKeyHitReplacesHostAndPort() {
-		Map<String,String> map = Map.of("10.0.0.1:3000", "lb.example.com:30001", "10.0.0.2:3000", "lb.example.com:30002");
+		Map<String,String> map = TestMaps.of("10.0.0.1:3000", "lb.example.com:30001", "10.0.0.2:3000", "lb.example.com:30002");
 		Host host = translate(map, new Endpoint(NODE_A, "db1", "10.0.0.1", 3000, SourceList.STANDARD));
 
 		assertHost("lb.example.com", 30001, "db1", host);
@@ -55,7 +56,7 @@ public class PortMapAddressTranslatorTest {
 
 	@Test
 	public void hostPortKeyHitKeepsNullTlsName() {
-		Host host = translate(Map.of("10.0.0.2:3000", "lb.example.com:30002"),
+		Host host = translate(TestMaps.of("10.0.0.2:3000", "lb.example.com:30002"),
 			new Endpoint(NODE_B, null, "10.0.0.2", 3000, SourceList.STANDARD));
 
 		assertHost("lb.example.com", 30002, null, host);
@@ -63,14 +64,14 @@ public class PortMapAddressTranslatorTest {
 
 	@Test
 	public void hostPortKeyOtherPortMisses() {
-		PortMapAddressTranslator translator = new PortMapAddressTranslator(Map.of("10.0.0.1:3000", "lb.example.com:30001"));
+		PortMapAddressTranslator translator = new PortMapAddressTranslator(TestMaps.of("10.0.0.1:3000", "lb.example.com:30001"));
 
 		assertFalse(translator.translate(new Endpoint(NODE_A, "db1", "10.0.0.1", 4333, SourceList.STANDARD)).isPresent());
 	}
 
 	@Test
 	public void nodeNameKeyHit() {
-		Map<String,String> map = Map.of(NODE_A, "lb.example.com:30001", NODE_B, "lb.example.com:30002");
+		Map<String,String> map = TestMaps.of(NODE_A, "lb.example.com:30001", NODE_B, "lb.example.com:30002");
 		Host host = translate(map, new Endpoint(NODE_B, "db2", "10.0.0.2", 3000, SourceList.STANDARD));
 
 		assertHost("lb.example.com", 30002, "db2", host);
@@ -78,7 +79,7 @@ public class PortMapAddressTranslatorTest {
 
 	@Test
 	public void nodeNameKeyMatchesAnyAdvertisedAddress() {
-		PortMapAddressTranslator translator = new PortMapAddressTranslator(Map.of(NODE_A, "lb.example.com:30001"));
+		PortMapAddressTranslator translator = new PortMapAddressTranslator(TestMaps.of(NODE_A, "lb.example.com:30001"));
 
 		for (Endpoint advertised : new Endpoint[] {
 			new Endpoint(NODE_A, null, "10.0.0.1", 3000, SourceList.STANDARD),
@@ -90,21 +91,21 @@ public class PortMapAddressTranslatorTest {
 
 	@Test
 	public void nodeNameKeyMissesOtherNode() {
-		PortMapAddressTranslator translator = new PortMapAddressTranslator(Map.of(NODE_A, "lb.example.com:30001"));
+		PortMapAddressTranslator translator = new PortMapAddressTranslator(TestMaps.of(NODE_A, "lb.example.com:30001"));
 
 		assertFalse(translator.translate(new Endpoint(NODE_B, "db2", "10.0.0.2", 3000, SourceList.STANDARD)).isPresent());
 	}
 
 	@Test
 	public void nullNodeNameMissesNodeNameKeys() {
-		PortMapAddressTranslator translator = new PortMapAddressTranslator(Map.of(NODE_A, "lb.example.com:30001"));
+		PortMapAddressTranslator translator = new PortMapAddressTranslator(TestMaps.of(NODE_A, "lb.example.com:30001"));
 
 		assertFalse(translator.translate(new Endpoint(null, null, "10.0.0.1", 3000, SourceList.STANDARD)).isPresent());
 	}
 
 	@Test
 	public void ipv6KeyHit() {
-		Host host = translate(Map.of("[2001:db8::10]:3000", "lb.example.com:30001"),
+		Host host = translate(TestMaps.of("[2001:db8::10]:3000", "lb.example.com:30001"),
 			new Endpoint(NODE_A, "db1", "2001:db8::10", 3000, SourceList.STANDARD));
 
 		assertHost("lb.example.com", 30001, "db1", host);
@@ -112,7 +113,7 @@ public class PortMapAddressTranslatorTest {
 
 	@Test
 	public void ipv6ValueIsUnbracketed() {
-		Host host = translate(Map.of("10.0.0.1:3000", "[2001:db8::1]:30001"),
+		Host host = translate(TestMaps.of("10.0.0.1:3000", "[2001:db8::1]:30001"),
 			new Endpoint(NODE_A, null, "10.0.0.1", 3000, SourceList.STANDARD));
 
 		assertHost("2001:db8::1", 30001, null, host);
@@ -120,7 +121,7 @@ public class PortMapAddressTranslatorTest {
 
 	@Test
 	public void ipv6KeyAndValue() {
-		Host host = translate(Map.of("[2001:db8::10]:3000", "[2001:db8::1]:30001"),
+		Host host = translate(TestMaps.of("[2001:db8::10]:3000", "[2001:db8::1]:30001"),
 			new Endpoint(NODE_A, "db1", "2001:db8::10", 3000, SourceList.ALTERNATE));
 
 		assertHost("2001:db8::1", 30001, "db1", host);
@@ -128,7 +129,7 @@ public class PortMapAddressTranslatorTest {
 
 	@Test
 	public void hostPortKeyTakesPrecedenceOverNodeName() {
-		Map<String,String> map = Map.of("10.0.0.1:3000", "lb.example.com:30001", NODE_A, "lb.example.com:30002");
+		Map<String,String> map = TestMaps.of("10.0.0.1:3000", "lb.example.com:30001", NODE_A, "lb.example.com:30002");
 		PortMapAddressTranslator translator = new PortMapAddressTranslator(map);
 
 		assertHost("lb.example.com", 30001, "db1",
@@ -152,7 +153,7 @@ public class PortMapAddressTranslatorTest {
 
 	@Test
 	public void emptyMapMissesEverything() {
-		PortMapAddressTranslator translator = new PortMapAddressTranslator(Map.of());
+		PortMapAddressTranslator translator = new PortMapAddressTranslator(TestMaps.of());
 
 		assertFalse(translator.translate(new Endpoint(NODE_A, null, "10.0.0.1", 3000, SourceList.STANDARD)).isPresent());
 	}
@@ -186,7 +187,7 @@ public class PortMapAddressTranslatorTest {
 		};
 
 		for (String[] entry : entries) {
-			Map<String,String> map = Map.of(entry[0], entry[1]);
+			Map<String,String> map = TestMaps.of(entry[0], entry[1]);
 			AerospikeException ae = assertThrows(entry[0] + " " + entry[1], AerospikeException.class,
 				() -> new PortMapAddressTranslator(map));
 
@@ -228,7 +229,7 @@ public class PortMapAddressTranslatorTest {
 
 		try {
 			PortMapAddressTranslator translator = new PortMapAddressTranslator(
-				Map.of("node1.internal:3000", "node1.external.invalid:30001", NODE_B, "node2.external.invalid:30002"));
+				TestMaps.of("node1.internal:3000", "node1.external.invalid:30001", NODE_B, "node2.external.invalid:30002"));
 
 			assertHost("node1.external.invalid", 30001, "tls1",
 				translator.translate(new Endpoint(NODE_A, "tls1", "node1.internal", 3000, SourceList.STANDARD)).get());
@@ -253,7 +254,7 @@ public class PortMapAddressTranslatorTest {
 
 	@Test
 	public void portRangeBoundsAccepted() {
-		Host host = translate(Map.of("10.0.0.1:65535", "lb.example.com:1"),
+		Host host = translate(TestMaps.of("10.0.0.1:65535", "lb.example.com:1"),
 			new Endpoint(NODE_A, null, "10.0.0.1", 65535, SourceList.STANDARD));
 
 		assertHost("lb.example.com", 1, null, host);

@@ -24,11 +24,16 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -103,8 +108,6 @@ public class TestAwsTagsDiscovery {
 	private static final int WAIT_MS = 30000;
 	private static final int KEY_COUNT = 100;
 	private static final List<String> messages = new CopyOnWriteArrayList<>();
-
-	private static final HttpClient http = HttpClient.newHttpClient();
 
 	private static String stubControl;
 	private static String endpoint;
@@ -209,7 +212,7 @@ public class TestAwsTagsDiscovery {
 			List<String> names = nodeNames(client);
 			System.out.println("AWS-TAGS-RESULT unauthorized nodes=" + names.size() + ' ' + names + " connected=" +
 				client.isConnected() + " secretInMessage=false signatureInMessage=false");
-			assertEquals(List.of(nodeA, nodeB), names);
+			assertEquals(Arrays.asList(nodeA, nodeB), names);
 			assertKeysWork("unauthorized", client);
 		}
 	}
@@ -270,7 +273,7 @@ public class TestAwsTagsDiscovery {
 			assertEquals(AwsEc2TagSeedCandidateProvider.DEFAULT_TIMEOUT, provider.getTimeout());
 			assertEquals(new ClientPolicy().discoveryRefreshTimeout, policy.discoveryRefreshTimeout);
 			assertTrue(constructed + "ms", constructed >= COLD_CALL_MS);
-			assertEquals(List.of(), refreshWarnings);
+			assertEquals(Collections.emptyList(), refreshWarnings);
 			assertKeysWork("cold", client);
 		}
 	}
@@ -320,14 +323,14 @@ public class TestAwsTagsDiscovery {
 		Host[] seeds = ClusterInternals.seeds(client);
 		List<String> names = nodeNames(client);
 		System.out.println("AWS-TAGS-RESULT " + name + " refreshFailures=" + failures + " overrunWarnings=" + overruns +
-			" seeds=" + List.of(seeds) + " lastGoodKept=" + (seeds == lastGood) + " nodes=" + names.size() + ' ' + names +
+			" seeds=" + Arrays.asList(seeds) + " lastGoodKept=" + (seeds == lastGood) + " nodes=" + names.size() + ' ' + names +
 			" connected=" + client.isConnected());
 		assertTrue(messages.stream().noneMatch(m -> m.startsWith("Seed candidate provider exceeded tend deadline")));
 		assertTrue(failures > TRIP_OVERRUNS);
 		assertTrue(overruns >= 1);
 		assertSame(lastGood, seeds);
-		assertEquals(seedList(hostA, hostB), List.of(seeds).toString());
-		assertEquals(List.of(nodeA, nodeB), names);
+		assertEquals(seedList(hostA, hostB), Arrays.asList(seeds).toString());
+		assertEquals(Arrays.asList(nodeA, nodeB), names);
 		assertKeysWork(name, client);
 	}
 
@@ -363,7 +366,7 @@ public class TestAwsTagsDiscovery {
 
 		System.out.println("AWS-TAGS-RESULT " + name + " seeds=" + seeds + " nodes=" + names.size() + ' ' + names +
 			" ownedPartitions=" + owned + '/' + Node.PARTITIONS);
-		assertEquals(List.of(nodeA, nodeB), names);
+		assertEquals(Arrays.asList(nodeA, nodeB), names);
 		assertEquals(Node.PARTITIONS, owned);
 		assertKeysWork(name, client);
 		return seeds;
@@ -459,16 +462,43 @@ public class TestAwsTagsDiscovery {
 	}
 
 	private static String stub(String path, String body) throws Exception {
-		HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(stubControl + '/' + path));
-		HttpRequest request = (body == null)? builder.GET().build() :
-			builder.POST(HttpRequest.BodyPublishers.ofString(body)).build();
-		HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
+		HttpURLConnection conn = (HttpURLConnection)new URL(stubControl + '/' + path).openConnection();
 
-		if (response.statusCode() != 200) {
-			throw new IllegalStateException("Stub EC2 control " + path + " failed: HTTP " + response.statusCode() + ' ' +
-				response.body());
+		try {
+			if (body != null) {
+				conn.setRequestMethod("POST");
+				conn.setDoOutput(true);
+
+				try (OutputStream out = conn.getOutputStream()) {
+					out.write(body.getBytes(StandardCharsets.UTF_8));
+				}
+			}
+
+			int status = conn.getResponseCode();
+			InputStream in = (status < 400)? conn.getInputStream() : conn.getErrorStream();
+			String response = (in == null)? "" : new String(readAll(in), StandardCharsets.UTF_8);
+
+			if (status != 200) {
+				throw new IllegalStateException("Stub EC2 control " + path + " failed: HTTP " + status + ' ' + response);
+			}
+			return response;
 		}
-		return response.body();
+		finally {
+			conn.disconnect();
+		}
+	}
+
+	private static byte[] readAll(InputStream in) throws IOException {
+		try (InputStream input = in) {
+			ByteArrayOutputStream out = new ByteArrayOutputStream();
+			byte[] buf = new byte[4096];
+			int n;
+
+			while ((n = input.read(buf)) != -1) {
+				out.write(buf, 0, n);
+			}
+			return out.toByteArray();
+		}
 	}
 
 	private static final class Request {

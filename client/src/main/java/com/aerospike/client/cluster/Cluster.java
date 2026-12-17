@@ -29,7 +29,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedDeque;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -149,6 +151,9 @@ public class Cluster implements Runnable, Closeable {
 	// Thread factory used in synchronous batch, scan and query commands.
 	public final ThreadFactory threadFactory;
 
+	// Thread pool used in synchronous batch, scan and query commands.
+	private final ExecutorService threadPool;
+
 	// TCP keep-alive configuration. Only used in native netty epoll library.
 	public final TCPKeepAlive keepAlive;
 
@@ -232,6 +237,9 @@ public class Cluster implements Runnable, Closeable {
 	protected volatile boolean tendValid;
 	private final Object tendSleep = new Object();
 	private boolean tendWake;
+
+	// Is threadPool shared with other client instances?
+	private final boolean sharedThreadPool;
 
 	// Periodic seed candidate refresh scheduler.
 	final SeedRefresher seedRefresher;
@@ -362,7 +370,10 @@ public class Cluster implements Runnable, Closeable {
 			closeTimeout = policy.closeTimeout;
 			ipMap = policy.ipMap;
 			keepAlive = policy.keepAlive;
-			threadFactory = Thread.ofVirtual().name("Aerospike-", 0L).factory();
+			threadFactory = SyncThreads.threadFactory();
+
+			threadPool = SyncThreads.threadPool(policy, threadFactory);
+			sharedThreadPool = SyncThreads.sharedThreadPool(policy);
 
 			nodesMap = new HashMap<String,Node>();
 			nodes = new Node[0];
@@ -1873,6 +1884,16 @@ public class Cluster implements Runnable, Closeable {
 	}
 
 	/**
+	 * Return thread pool used in synchronous batch, scan and query commands. On the
+	 * aerospike-client-jdk21 artifact, this is a virtual thread per task executor. On the
+	 * aerospike-client-jdk8 artifact, this is {@link com.aerospike.client.policy.ClientPolicy#threadPool}
+	 * when set, otherwise a cached daemon thread pool.
+	 */
+	public final ExecutorService getThreadPool() {
+		return threadPool;
+	}
+
+	/**
 	 * Return cluster name.
 	 */
 	public String getClusterName() {
@@ -1959,6 +1980,19 @@ public class Cluster implements Runnable, Closeable {
 	}
 
 	/**
+	 * Return thread pool active thread count. This thread pool is used in sync batch/query/scan
+	 * commands. Return 0 if the thread pool is not a {@link ThreadPoolExecutor}, which includes the
+	 * default virtual thread executor on the aerospike-client-jdk21 artifact.
+	 */
+	public final int getThreadsInUse() {
+		if (threadPool instanceof ThreadPoolExecutor) {
+			ThreadPoolExecutor tpe = (ThreadPoolExecutor)threadPool;
+			return tpe.getActiveCount();
+		}
+		return 0;
+	}
+
+	/**
 	 * Return connection recoverQueue size. The queue contains connections that have timed out and
 	 * need to be drained before returning the connection to a connection pool. The recoverQueue
 	 * is only used when {@link com.aerospike.client.policy.Policy#timeoutDelay} is true.
@@ -2007,6 +2041,11 @@ public class Cluster implements Runnable, Closeable {
 			closeTranslator();
 		}
 		validAddresses.clear();
+
+		if (! sharedThreadPool) {
+			// Shutdown synchronous thread pool.
+			threadPool.shutdown();
+		}
 
 		synchronized(metricsLock) {
 			try {

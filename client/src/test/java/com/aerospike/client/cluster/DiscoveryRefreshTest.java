@@ -146,12 +146,12 @@ public class DiscoveryRefreshTest {
 			AerospikeClient client = new AerospikeClient(policy, DEAD_SEED);
 
 			try {
-				assertEquals(List.of("tend"), newThreadNames(before));
+				assertEquals(Arrays.asList("tend"), newThreadNames(before));
 				Cluster cluster = client.getCluster();
 				int tends = cluster.getInvalidNodeCount();
 				await(() -> cluster.getInvalidNodeCount() >= tends + 3);
 
-				assertEquals(List.of("tend"), newThreadNames(before));
+				assertEquals(Arrays.asList("tend"), newThreadNames(before));
 				assertArrayEquals(new Host[] {DEAD_SEED}, cluster.getSeeds());
 
 				if (provider != null) {
@@ -167,7 +167,7 @@ public class DiscoveryRefreshTest {
 	@Test
 	public void periodicRefreshRunsOnTendWithNoNewThread() throws Exception {
 		TestSeedProvider provider = new TestSeedProvider(true, true);
-		provider.result = call -> (call == 1)? List.of(DEAD_SEED) : List.of(REFRESHED);
+		provider.result = call -> (call == 1)? Arrays.asList(DEAD_SEED) : Arrays.asList(REFRESHED);
 		ClientPolicy policy = policy(provider);
 		policy.discoveryRefreshInterval = 500;
 
@@ -176,7 +176,7 @@ public class DiscoveryRefreshTest {
 
 		try {
 			Cluster cluster = client.getCluster();
-			assertEquals(List.of("tend"), newThreadNames(before));
+			assertEquals(Arrays.asList("tend"), newThreadNames(before));
 			await(() -> Arrays.equals(new Host[] {DEAD_SEED, REFRESHED}, cluster.getSeeds()));
 		}
 		finally {
@@ -187,7 +187,7 @@ public class DiscoveryRefreshTest {
 	@Test
 	public void tripScopedToClientInstance() throws Exception {
 		TestSeedProvider provider = new TestSeedProvider(true, true);
-		provider.result = call -> (call == 1)? List.of(DEAD_SEED) : List.of(REFRESHED);
+		provider.result = call -> (call == 1)? Arrays.asList(DEAD_SEED) : Arrays.asList(REFRESHED);
 		ClientPolicy policy = policy(provider);
 		policy.discoveryRefreshInterval = 250;
 		policy.discoveryTendRefreshDeadline = 50;
@@ -213,7 +213,7 @@ public class DiscoveryRefreshTest {
 
 		provider.sleepMillis = 0;
 		TestSeedProvider fresh = new TestSeedProvider(true, true);
-		fresh.result = call -> (call == 1)? List.of(DEAD_SEED) : List.of(REFRESHED);
+		fresh.result = call -> (call == 1)? Arrays.asList(DEAD_SEED) : Arrays.asList(REFRESHED);
 		policy.seedCandidateProvider = fresh;
 		client = new AerospikeClient(policy, DEAD_SEED);
 
@@ -232,7 +232,7 @@ public class DiscoveryRefreshTest {
 	@Test
 	public void refreshedSeedsGetDefaultTlsName() throws Exception {
 		TestSeedProvider provider = new TestSeedProvider(true, true);
-		provider.result = call -> (call == 1)? List.of(DEAD_SEED) : List.of(REFRESHED);
+		provider.result = call -> (call == 1)? Arrays.asList(DEAD_SEED) : Arrays.asList(REFRESHED);
 		ClientPolicy policy = policy(provider);
 		policy.discoveryRefreshInterval = 250;
 		policy.tlsPolicy = new TlsPolicy();

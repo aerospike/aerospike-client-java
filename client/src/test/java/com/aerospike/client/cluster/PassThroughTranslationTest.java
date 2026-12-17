@@ -29,6 +29,7 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -40,9 +41,10 @@ import org.junit.Test;
 import com.aerospike.client.AerospikeClient;
 import com.aerospike.client.Host;
 import com.aerospike.client.Log;
+import com.aerospike.client.TestMaps;
 import com.aerospike.client.command.Buffer;
-import com.aerospike.client.discovery.Endpoint;
 import com.aerospike.client.discovery.Endpoint.SourceList;
+import com.aerospike.client.discovery.Endpoint;
 import com.aerospike.client.discovery.PassThroughAddressTranslator;
 import com.aerospike.client.discovery.TranslationMissMode;
 import com.aerospike.client.policy.ClientPolicy;
@@ -107,7 +109,7 @@ public class PassThroughTranslationTest {
 	@Test
 	public void clusterTranslatesUnchangedUnderStrict() {
 		ClientPolicy policy = policy();
-		policy.ipMap = Map.of("10.0.0.1", "192.168.1.1");
+		policy.ipMap = TestMaps.of("10.0.0.1", "192.168.1.1");
 		policy.addressTranslator = PassThroughAddressTranslator.INSTANCE;
 		policy.translationOnMiss = TranslationMissMode.STRICT;
 		policy.useServicesAlternate = true;
@@ -167,7 +169,7 @@ public class PassThroughTranslationTest {
 		assertEquals(new Host("127.0.0.1", b.port()), peers.nodes.get("BB9B").getHost());
 		assertEquals(new Host("127.0.0.1", c.port()), peers.nodes.get("BB9C").getHost());
 		assertEquals(5, seed.getPeersGeneration());
-		assertEquals(List.of(), warnings());
+		assertEquals(Collections.emptyList(), warnings());
 	}
 
 	private static ClientPolicy policy() {

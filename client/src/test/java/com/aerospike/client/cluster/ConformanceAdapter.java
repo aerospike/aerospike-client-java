@@ -17,6 +17,7 @@
 package com.aerospike.client.cluster;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
@@ -66,7 +67,7 @@ public final class ConformanceAdapter {
 		SeedCandidateProvider provider = new SeedCandidateProvider() {
 			@Override
 			public List<Host> refreshSeedCandidates(SeedCandidateContext ctx) {
-				return List.of(iter.next());
+				return Arrays.asList(iter.next());
 			}
 
 			@Override

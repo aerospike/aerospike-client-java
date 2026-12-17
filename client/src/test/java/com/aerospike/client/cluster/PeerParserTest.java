@@ -27,14 +27,15 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 import org.junit.Test;
 
 import com.aerospike.client.AerospikeClient;
 import com.aerospike.client.Host;
+import com.aerospike.client.TestMaps;
 import com.aerospike.client.command.Buffer;
 import com.aerospike.client.discovery.AddressTranslator;
 import com.aerospike.client.discovery.Endpoint;
@@ -46,7 +47,7 @@ public class PeerParserTest {
 
 	private static List<Peer> parse(TranslationMissMode mode) throws Exception {
 		ClientPolicy policy = policy();
-		policy.ipMap = Map.of("10.0.0.1", "192.168.1.1", "10.0.0.2", "192.168.1.2");
+		policy.ipMap = TestMaps.of("10.0.0.1", "192.168.1.1", "10.0.0.2", "192.168.1.2");
 		policy.translationOnMiss = mode;
 		return parse(policy);
 	}
@@ -106,11 +107,11 @@ public class PeerParserTest {
 
 		assertEquals(3, peers.size());
 		assertEquals("BB9A", peers.get(0).nodeName);
-		assertEquals(List.of(new Host("192.168.1.1", 3001)), peers.get(0).hosts);
+		assertEquals(Arrays.asList(new Host("192.168.1.1", 3001)), peers.get(0).hosts);
 		assertEquals("BB9C", peers.get(1).nodeName);
 		assertTrue(peers.get(1).hosts.isEmpty());
 		assertEquals("BB9B", peers.get(2).nodeName);
-		assertEquals(List.of(new Host("192.168.1.2", 3000)), peers.get(2).hosts);
+		assertEquals(Arrays.asList(new Host("192.168.1.2", 3000)), peers.get(2).hosts);
 	}
 
 	@Test
@@ -118,9 +119,9 @@ public class PeerParserTest {
 		List<Peer> peers = parse(TranslationMissMode.PASS_THROUGH);
 
 		assertEquals(3, peers.size());
-		assertEquals(List.of(new Host("192.168.1.1", 3001), new Host("10.0.0.9", 3000)), peers.get(0).hosts);
-		assertEquals(List.of(new Host("10.0.0.3", 3000)), peers.get(1).hosts);
-		assertEquals(List.of(new Host("192.168.1.2", 3000)), peers.get(2).hosts);
+		assertEquals(Arrays.asList(new Host("192.168.1.1", 3001), new Host("10.0.0.9", 3000)), peers.get(0).hosts);
+		assertEquals(Arrays.asList(new Host("10.0.0.3", 3000)), peers.get(1).hosts);
+		assertEquals(Arrays.asList(new Host("192.168.1.2", 3000)), peers.get(2).hosts);
 	}
 
 	@Test
@@ -143,8 +144,8 @@ public class PeerParserTest {
 		List<Peer> peers = parse(policy);
 
 		assertEquals(3, peers.size());
-		assertEquals(List.of(new Host("192.168.1.1", 3001)), peers.get(0).hosts);
+		assertEquals(Arrays.asList(new Host("192.168.1.1", 3001)), peers.get(0).hosts);
 		assertTrue(peers.get(1).hosts.isEmpty());
-		assertEquals(List.of(new Host("192.168.1.2", 3000)), peers.get(2).hosts);
+		assertEquals(Arrays.asList(new Host("192.168.1.2", 3000)), peers.get(2).hosts);
 	}
 }

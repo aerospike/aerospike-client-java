@@ -30,8 +30,8 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Supplier;
@@ -43,9 +43,10 @@ import com.aerospike.client.AerospikeClient;
 import com.aerospike.client.AerospikeException;
 import com.aerospike.client.Host;
 import com.aerospike.client.Log;
+import com.aerospike.client.TestMaps;
 import com.aerospike.client.discovery.DiscoveryExecutionMode;
-import com.aerospike.client.discovery.Endpoint;
 import com.aerospike.client.discovery.Endpoint.SourceList;
+import com.aerospike.client.discovery.Endpoint;
 import com.aerospike.client.discovery.PassThroughAddressTranslator;
 import com.aerospike.client.discovery.PortMapAddressTranslator;
 import com.aerospike.client.discovery.SeedCandidateContext;
@@ -91,7 +92,7 @@ public class YamlDiscoveryConfigTest {
 		ClientPolicy policy = load("all");
 
 		assertEquals(99, policy.maxConnsPerNode);
-		assertEquals(Map.of("10.0.0.1", "192.168.1.1", "10.0.0.2", "192.168.1.2"), policy.ipMap);
+		assertEquals(TestMaps.of("10.0.0.1", "192.168.1.1", "10.0.0.2", "192.168.1.2"), policy.ipMap);
 		assertTrue(policy.useServicesAlternate);
 		assertNull(policy.seedCandidateProvider);
 		assertEquals(SeedMergePolicy.REPLACE, policy.discoveryMergePolicy);
@@ -103,7 +104,7 @@ public class YamlDiscoveryConfigTest {
 
 	@Test
 	public void staticMapBuildsStaticMapTranslator() throws Exception {
-		for (String name : List.of("static-map", "static-map-implied")) {
+		for (String name : Arrays.asList("static-map", "static-map-implied")) {
 			ClientPolicy policy = load(name);
 
 			assertTrue(name, policy.addressTranslator instanceof StaticMapAddressTranslator);
@@ -177,7 +178,7 @@ public class YamlDiscoveryConfigTest {
 	@Test
 	public void yamlOverridesCode() throws Exception {
 		ClientPolicy code = new ClientPolicy();
-		code.ipMap = Map.of("10.9.9.9", "1.1.1.1");
+		code.ipMap = TestMaps.of("10.9.9.9", "1.1.1.1");
 		code.seedCandidateProvider = new StaticSeedCandidateProvider(new Host[] {new Host("10.0.0.5", 3000)});
 		code.addressTranslator = PassThroughAddressTranslator.INSTANCE;
 		code.discoveryMergePolicy = SeedMergePolicy.DISCOVERY_ONLY;
@@ -195,14 +196,14 @@ public class YamlDiscoveryConfigTest {
 		YamlConfigProvider provider = YamlConfigProvider.getConfigProvider(path("all"));
 		ClientPolicy policy = new ClientPolicy(code, provider, true);
 
-		assertEquals(Map.of("10.0.0.1", "192.168.1.1", "10.0.0.2", "192.168.1.2"), policy.ipMap);
+		assertEquals(TestMaps.of("10.0.0.1", "192.168.1.1", "10.0.0.2", "192.168.1.2"), policy.ipMap);
 		assertNull(policy.seedCandidateProvider);
 		assertNull(policy.addressTranslator);
 		assertEquals(SeedMergePolicy.REPLACE, policy.discoveryMergePolicy);
 		assertEquals(60000, policy.discoveryRefreshInterval);
 		assertEquals(200, policy.discoveryTendRefreshDeadline);
 
-		for (String field : List.of("ipMap", "useServicesAlternate", "seedCandidateProvider", "discoveryMergePolicy",
+		for (String field : Arrays.asList("ipMap", "useServicesAlternate", "seedCandidateProvider", "discoveryMergePolicy",
 				"discoveryRefreshInterval", "discoveryTendRefreshDeadline", "addressTranslator", "translationOnMiss")) {
 			assertTrue(field + " not logged: " + messages,
 				messages.stream().anyMatch(m -> m.startsWith("Set ClientPolicy." + field + " = ")));
@@ -228,7 +229,7 @@ public class YamlDiscoveryConfigTest {
 		code.seedCandidateProvider = new SeedCandidateProvider() {
 			@Override
 			public List<Host> refreshSeedCandidates(SeedCandidateContext ctx) {
-				return List.of(new Host("127.0.0.1", 1));
+				return Arrays.asList(new Host("127.0.0.1", 1));
 			}
 
 			@Override

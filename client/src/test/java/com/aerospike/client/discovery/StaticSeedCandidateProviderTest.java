@@ -22,6 +22,7 @@ import static org.junit.Assert.assertTrue;
 
 import java.lang.management.ManagementFactory;
 import java.lang.management.ThreadMXBean;
+import java.util.Arrays;
 import java.util.List;
 
 import org.junit.Test;
@@ -37,7 +38,7 @@ public class StaticSeedCandidateProviderTest {
 		Host h2 = new Host("10.0.0.2", "tls2", 4333);
 		List<Host> hosts = new StaticSeedCandidateProvider(h1, h2).refreshSeedCandidates(CTX);
 
-		assertEquals(List.of(h1, h2), hosts);
+		assertEquals(Arrays.asList(h1, h2), hosts);
 		assertEquals("tls2", hosts.get(1).tlsName);
 	}
 

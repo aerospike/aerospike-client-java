@@ -21,6 +21,7 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -88,7 +89,7 @@ public class ZeroNodeReseedTest {
 		TestSeedProvider provider = new TestSeedProvider(true, true);
 		provider.result = call -> {
 			event("refresh " + call);
-			return List.of(new Host("127.0.0.1", 10 + call));
+			return Arrays.asList(new Host("127.0.0.1", 10 + call));
 		};
 
 		Set<Thread> before = Thread.getAllStackTraces().keySet();
@@ -96,13 +97,13 @@ public class ZeroNodeReseedTest {
 
 		try {
 			await(() -> provider.calls.get() >= 4);
-			assertEquals(List.of("tend"), newThreadNames(before));
+			assertEquals(Arrays.asList("tend"), newThreadNames(before));
 		}
 		finally {
 			client.close();
 		}
 
-		List<String> expected = List.of(
+		List<String> expected = Arrays.asList(
 			"refresh 1",
 			"seed 1", "seed 11",
 			"seed 1", "seed 11", "refresh 2",
@@ -116,7 +117,7 @@ public class ZeroNodeReseedTest {
 		TestSeedProvider provider = new TestSeedProvider(true, true);
 		provider.result = call -> {
 			event("refresh " + call);
-			return List.of(new Host("127.0.0.1", 10 + call));
+			return Arrays.asList(new Host("127.0.0.1", 10 + call));
 		};
 		ClientPolicy policy = policy(provider, 60000);
 		policy.discoveryExecutionMode = DiscoveryExecutionMode.THREAD;
@@ -131,7 +132,7 @@ public class ZeroNodeReseedTest {
 			client.close();
 		}
 
-		assertEquals(List.of("seed 1", "seed 11", "seed 1", "seed 11", "seed 1", "seed 12"),
+		assertEquals(Arrays.asList("seed 1", "seed 11", "seed 1", "seed 11", "seed 1", "seed 12"),
 			seedAttempts().subList(0, 6));
 		assertTrue(events().indexOf("refresh 2") < events().indexOf("seed 12"));
 	}
@@ -154,7 +155,7 @@ public class ZeroNodeReseedTest {
 			assertEquals(1, provider.calls.get());
 			assertSame(seeds, cluster.getSeeds());
 			assertEquals(0, cluster.getNodes().length);
-			assertEquals(List.of("tend"), newThreadNames(before));
+			assertEquals(Arrays.asList("tend"), newThreadNames(before));
 		}
 		finally {
 			client.close();

@@ -58,44 +58,62 @@ public class ConfigurationTypeDescription {
             Class<?> fieldType = field.getType();
 
             switch (field.getName()) {
-                case "staticConfiguration" ->
-                        typeDescription.substituteProperty("static", StaticConfiguration.class, "getStaticConfiguration", "setStaticConfiguration");
-                case "staticClientConfig" ->
-                        typeDescription.substituteProperty("client", StaticClientConfig.class, "getStaticClientConfig", "setStaticClientConfig");
-                case "dynamicConfiguration" ->
-                        typeDescription.substituteProperty("dynamic", DynamicConfiguration.class, "getDynamicConfiguration", "setDynamicConfiguration");
-                case "dynamicClientConfig" ->
-                        typeDescription.substituteProperty("client", DynamicClientConfig.class, "getDynamicClientConfig", "setDynamicClientConfig");
-                case "dynamicReadConfig" ->
-                        typeDescription.substituteProperty("read", DynamicReadConfig.class, "getDynamicReadConfig", "setDynamicReadConfig");
-                case "dynamicWriteConfig" ->
-                        typeDescription.substituteProperty("write", DynamicWriteConfig.class, "getDynamicWriteConfig", "setDynamicWriteConfig");
-                case "dynamicQueryConfig" ->
-                        typeDescription.substituteProperty("query", DynamicQueryConfig.class, "getDynamicQueryConfig", "setDynamicQueryConfig");
-                case "dynamicScanConfig" ->
-                        typeDescription.substituteProperty("scan", DynamicScanConfig.class, "getDynamicScanConfig", "setDynamicScanConfig");
-                case "dynamicBatchReadConfig" ->
-                        typeDescription.substituteProperty("batch_read", DynamicBatchReadConfig.class, "getDynamicBatchReadConfig", "setDynamicBatchReadConfig");
-                case "dynamicBatchWriteConfig" ->
-                        typeDescription.substituteProperty("batch_write", DynamicBatchWriteConfig.class, "getDynamicBatchWriteConfig", "setDynamicBatchWriteConfig");
-                case "dynamicBatchUDFconfig" ->
-                        typeDescription.substituteProperty("batch_udf", DynamicBatchUDFconfig.class, "getDynamicBatchUDFconfig", "setDynamicBatchUDFconfig");
-                case "dynamicBatchDeleteConfig" ->
-                        typeDescription.substituteProperty("batch_delete", DynamicBatchDeleteConfig.class, "getDynamicBatchDeleteConfig", "setDynamicBatchDeleteConfig");
-                case "dynamicTxnRollConfig" ->
-                        typeDescription.substituteProperty("txn_roll", DynamicTxnRollConfig.class, "getDynamicTxnRollConfig", "setDynamicTxnRollConfig");
-                case "dynamicTxnVerifyConfig" ->
-                        typeDescription.substituteProperty("txn_verify", DynamicTxnVerifyConfig.class, "getDynamicTxnVerifyConfig", "setDynamicTxnVerifyConfig");
-                case "dynamicMetricsConfig" ->
-                        typeDescription.substituteProperty("metrics", DynamicMetricsConfig.class, "getDynamicMetricsConfig", "setDynamicMetricsConfig");
-                case "ipMap", "useServicesAlternate", "discovery", "translation" -> {
+                case "staticConfiguration":
+                    typeDescription.substituteProperty("static", StaticConfiguration.class, "getStaticConfiguration", "setStaticConfiguration");
+                    break;
+                case "staticClientConfig":
+                    typeDescription.substituteProperty("client", StaticClientConfig.class, "getStaticClientConfig", "setStaticClientConfig");
+                    break;
+                case "dynamicConfiguration":
+                    typeDescription.substituteProperty("dynamic", DynamicConfiguration.class, "getDynamicConfiguration", "setDynamicConfiguration");
+                    break;
+                case "dynamicClientConfig":
+                    typeDescription.substituteProperty("client", DynamicClientConfig.class, "getDynamicClientConfig", "setDynamicClientConfig");
+                    break;
+                case "dynamicReadConfig":
+                    typeDescription.substituteProperty("read", DynamicReadConfig.class, "getDynamicReadConfig", "setDynamicReadConfig");
+                    break;
+                case "dynamicWriteConfig":
+                    typeDescription.substituteProperty("write", DynamicWriteConfig.class, "getDynamicWriteConfig", "setDynamicWriteConfig");
+                    break;
+                case "dynamicQueryConfig":
+                    typeDescription.substituteProperty("query", DynamicQueryConfig.class, "getDynamicQueryConfig", "setDynamicQueryConfig");
+                    break;
+                case "dynamicScanConfig":
+                    typeDescription.substituteProperty("scan", DynamicScanConfig.class, "getDynamicScanConfig", "setDynamicScanConfig");
+                    break;
+                case "dynamicBatchReadConfig":
+                    typeDescription.substituteProperty("batch_read", DynamicBatchReadConfig.class, "getDynamicBatchReadConfig", "setDynamicBatchReadConfig");
+                    break;
+                case "dynamicBatchWriteConfig":
+                    typeDescription.substituteProperty("batch_write", DynamicBatchWriteConfig.class, "getDynamicBatchWriteConfig", "setDynamicBatchWriteConfig");
+                    break;
+                case "dynamicBatchUDFconfig":
+                    typeDescription.substituteProperty("batch_udf", DynamicBatchUDFconfig.class, "getDynamicBatchUDFconfig", "setDynamicBatchUDFconfig");
+                    break;
+                case "dynamicBatchDeleteConfig":
+                    typeDescription.substituteProperty("batch_delete", DynamicBatchDeleteConfig.class, "getDynamicBatchDeleteConfig", "setDynamicBatchDeleteConfig");
+                    break;
+                case "dynamicTxnRollConfig":
+                    typeDescription.substituteProperty("txn_roll", DynamicTxnRollConfig.class, "getDynamicTxnRollConfig", "setDynamicTxnRollConfig");
+                    break;
+                case "dynamicTxnVerifyConfig":
+                    typeDescription.substituteProperty("txn_verify", DynamicTxnVerifyConfig.class, "getDynamicTxnVerifyConfig", "setDynamicTxnVerifyConfig");
+                    break;
+                case "dynamicMetricsConfig":
+                    typeDescription.substituteProperty("metrics", DynamicMetricsConfig.class, "getDynamicMetricsConfig", "setDynamicMetricsConfig");
+                    break;
+                case "ipMap":
+                case "useServicesAlternate":
+                case "discovery":
+                case "translation": {
                     // Read raw and validated by the setter so that a wrong type names its key.
                     String capitalized = field.getName().substring(0, 1).toUpperCase() + field.getName().substring(1);
                     typeDescription.substituteProperty(YamlFieldNameStrategies.camelToSnake(field.getName()), Object.class,
                             null, "set" + capitalized);
                     continue;
                 }
-                default -> {
+                default: {
                     String yamlKey = YamlFieldNameStrategies.camelToSnake(field.getName());
                     String capitalized = field.getName().substring(0, 1).toUpperCase() + field.getName().substring(1);
                     String getterName = "get" + capitalized;

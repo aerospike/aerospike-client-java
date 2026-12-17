@@ -74,7 +74,7 @@ public class TestL2LowMtu extends TestBase {
 	public void f2LargeRecordOverLowMtuNeverHangs() throws Exception {
 		TestL2Topology.skipUnless(! L2Topology.clientNetworkMtu.isEmpty(), BLOCKER);
 
-		int mtu = Integer.parseInt(Files.readString(Paths.get("/sys/class/net/eth0/mtu"), StandardCharsets.US_ASCII).trim());
+		int mtu = Integer.parseInt(new String(Files.readAllBytes(Paths.get("/sys/class/net/eth0/mtu")), StandardCharsets.US_ASCII).trim());
 		System.out.println("L2-F2-MTU eth0=" + mtu + " network=" + L2Topology.clientNetworkMtu);
 		assertEquals(Integer.parseInt(L2Topology.clientNetworkMtu), mtu);
 

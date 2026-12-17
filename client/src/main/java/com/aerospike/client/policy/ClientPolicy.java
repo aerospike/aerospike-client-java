@@ -546,19 +546,41 @@ public class ClientPolicy {
 	public SeedMergePolicy discoveryMergePolicy = SeedMergePolicy.MERGE;
 
 	/**
-	 * This field is ignored and deprecated. The client now supports virtual threads and thread pools
-	 * are no longer used. This field only exists to maintain api compatibility when switching between
-	 * aerospike-client-jdk21 and aerospike-client-jdk8 packages.
+	 * Underlying thread pool used in synchronous batch, scan, and query commands. These commands
+	 * are often sent to multiple server nodes in parallel threads.  A thread pool improves
+	 * performance because threads do not have to be created/destroyed for each command.
+	 * The default, null, indicates that the following daemon thread pool will be used:
+	 * <pre>
+	 * threadPool = Executors.newCachedThreadPool(new ThreadFactory() {
+	 *     public final Thread newThread(Runnable runnable) {
+	 *			Thread thread = new Thread(runnable);
+	 *			thread.setDaemon(true);
+	 *			return thread;
+	 *		}
+	 *	});
+	 * </pre>
+	 * Daemon threads automatically terminate when the program terminates.
+	 * <p>
+	 * The aerospike-client-jdk21 artifact ignores this field and runs these commands in virtual
+	 * threads.
+	 * <p>
+	 * Default: null (use Executors.newCachedThreadPool)
 	 */
-	@Deprecated
 	public ExecutorService threadPool;
 
 	/**
-	 * This field is ignored and deprecated. The client now supports virtual threads and thread pools
-	 * are no longer used. This field only exists to maintain api compatibility when switching between
-	 * aerospike-client-jdk21 and aerospike-client-jdk8 packages.
+	 * Is threadPool shared between other client instances or classes.  If threadPool is
+	 * not shared (default), threadPool will be shutdown when the client instance is closed.
+	 * <p>
+	 * If threadPool is shared, threadPool will not be shutdown when the client instance is
+	 * closed. This shared threadPool should be shutdown manually before the program
+	 * terminates.  Shutdown is recommended, but not absolutely required if threadPool is
+	 * constructed to use daemon threads.
+	 * <p>
+	 * The aerospike-client-jdk21 artifact ignores this field.
+	 * <p>
+	 * Default: false
 	 */
-	@Deprecated
 	public boolean sharedThreadPool;
 
 	/**

@@ -19,6 +19,7 @@ package com.aerospike.test.translation;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -42,6 +43,7 @@ import com.aerospike.client.discovery.PassThroughAddressTranslator;
 import com.aerospike.client.discovery.TranslationMissMode;
 import com.aerospike.client.policy.ClientPolicy;
 import com.aerospike.client.policy.WritePolicy;
+import com.aerospike.test.util.TestMaps;
 import com.aerospike.test.util.TestEnv;
 
 /**
@@ -126,7 +128,7 @@ public class TestPassThroughTranslation {
 				hosts.put(node.getName(), node.getHost().name + ':' + node.getHost().port);
 			}
 			System.out.println("PASS-THROUGH-RESULT " + name + " nodes=" + hosts.size() + ' ' + hosts);
-			assertEquals(Map.of(nodeA, host + ':' + portA, nodeB, host + ':' + portB), hosts);
+			assertEquals(TestMaps.of(nodeA, host + ':' + portA, nodeB, host + ':' + portB), hosts);
 
 			Map<String,Integer> owners = owners(client);
 			int unowned = unowned(client);
@@ -139,7 +141,7 @@ public class TestPassThroughTranslation {
 
 			assertKeysWork(name, client);
 			System.out.println("PASS-THROUGH-WARNINGS " + name + ' ' + warnings);
-			assertEquals(List.of(), warnings);
+			assertEquals(Collections.emptyList(), warnings);
 		}
 	}
 

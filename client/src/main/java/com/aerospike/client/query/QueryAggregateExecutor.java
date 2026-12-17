@@ -60,9 +60,9 @@ public final class QueryAggregateExecutor extends QueryExecutor implements Runna
 			// Initialize threads, but do not run yet.
 			initializeThreads();
 
-			// Start Lua virtual thread which reads from a queue, applies aggregate function and
+			// Start Lua thread which reads from a queue, applies aggregate function and
 			// writes to a result set.
-			cluster.threadFactory.newThread(this).start();
+			threadPool.execute(this);
 		}
 		catch (Throwable e) {
 			// Put the lua instance back if thread creation fails.

@@ -16,6 +16,7 @@
  */
 package com.aerospike.client.cluster;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.IntFunction;
@@ -36,7 +37,7 @@ final class TestSeedProvider implements SeedCandidateProvider {
 	TestSeedProvider(boolean periodic, boolean deadline, Host... hosts) {
 		this.periodic = periodic;
 		this.deadline = deadline;
-		List<Host> list = List.of(hosts);
+		List<Host> list = Arrays.asList(hosts);
 		this.result = call -> list;
 	}
 

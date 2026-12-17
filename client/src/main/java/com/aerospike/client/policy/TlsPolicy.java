@@ -17,6 +17,7 @@
 package com.aerospike.client.policy;
 
 import java.math.BigInteger;
+import java.util.Arrays;
 
 import javax.net.ssl.SSLContext;
 
@@ -99,9 +100,10 @@ public final class TlsPolicy {
 	 * before any command uses it. A refused certificate therefore fails the connection, as it does
 	 * under TLSv1.2, and no write is reported in doubt because of it.
 	 * <p>
-	 * Default: TLSv1.2 and TLSv1.3 (Allow TLSv1.2 and TLSv1.3 protocols)
+	 * Default: TLSv1.2 and TLSv1.3 (Allow TLSv1.2 and TLSv1.3 protocols). If the JVM does not
+	 * support TLSv1.3, the default is TLSv1.2 only.
 	 */
-	public String[] protocols = new String[] {"TLSv1.2", "TLSv1.3"};
+	public String[] protocols = DefaultProtocols.PROTOCOLS.clone();
 
 	/**
 	 * Allowable TLS ciphers that the client can use for secure connections.
@@ -168,5 +170,25 @@ public final class TlsPolicy {
 
 	public void setForLoginOnly(boolean forLoginOnly) {
 		this.forLoginOnly = forLoginOnly;
+	}
+
+	static String[] defaultProtocols(String[] supported) {
+		if (supported != null && Arrays.asList(supported).contains("TLSv1.3")) {
+			return new String[] {"TLSv1.2", "TLSv1.3"};
+		}
+		return new String[] {"TLSv1.2"};
+	}
+
+	private static final class DefaultProtocols {
+		static final String[] PROTOCOLS = defaultProtocols(supportedProtocols());
+
+		private static String[] supportedProtocols() {
+			try {
+				return SSLContext.getDefault().getSupportedSSLParameters().getProtocols();
+			}
+			catch (Throwable e) {
+				return null;
+			}
+		}
 	}
 }

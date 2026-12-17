@@ -21,6 +21,8 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -98,7 +100,7 @@ public class TestAlternateMissing {
 		try (AerospikeClient client = new AerospikeClient(policy(), new Host(host, portA))) {
 			for (int i = 0; i < MISSING_TENDS; i++) {
 				Thread.sleep(TEND_INTERVAL);
-				assertEquals(List.of(nodeA), nodeNames(client));
+				assertEquals(Arrays.asList(nodeA), nodeNames(client));
 			}
 
 			List<String> missing = missingErrors(nodeB);
@@ -132,8 +134,8 @@ public class TestAlternateMissing {
 
 			List<String> names = nodeNames(client);
 			System.out.println("ALT-MISSING-RESULT control nodes=" + names.size() + ' ' + names + " errors=" + errors.size());
-			assertEquals(List.of(nodeC, nodeD), names);
-			assertEquals(List.of(), errors);
+			assertEquals(Arrays.asList(nodeC, nodeD), names);
+			assertEquals(Collections.emptyList(), errors);
 		}
 	}
 

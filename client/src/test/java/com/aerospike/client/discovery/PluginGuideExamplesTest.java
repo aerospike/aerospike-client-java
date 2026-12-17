@@ -20,9 +20,12 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,28 +36,28 @@ import org.junit.Test;
 
 import com.aerospike.client.AerospikeClient;
 import com.aerospike.client.Host;
+import com.aerospike.client.TestMaps;
 import com.aerospike.client.policy.ClientPolicy;
 
 public class PluginGuideExamplesTest {
 	private static final String CONFIG_SYS_PROP = "AEROSPIKE_CLIENT_CONFIG_SYS_PROP";
 
-	private static final String YAML = """
-		version: 1.2.0
-		static:
-		  client:
-		    discovery:
-		      provider: host-list
-		      merge_policy: merge
-		      hosts:
-		        - "192.0.2.1:3000"
-		        - "192.0.2.2:3000"
-		    translation:
-		      provider: nat-table
-		      on_miss: strict
-		      table:
-		        "192.0.2.1:3000": "lb.example.com:30001"
-		        "192.0.2.2:3000": "lb.example.com:30002"
-		""";
+	private static final String YAML =
+		"version: 1.2.0\n" +
+		"static:\n" +
+		"  client:\n" +
+		"    discovery:\n" +
+		"      provider: host-list\n" +
+		"      merge_policy: merge\n" +
+		"      hosts:\n" +
+		"        - \"192.0.2.1:3000\"\n" +
+		"        - \"192.0.2.2:3000\"\n" +
+		"    translation:\n" +
+		"      provider: nat-table\n" +
+		"      on_miss: strict\n" +
+		"      table:\n" +
+		"        \"192.0.2.1:3000\": \"lb.example.com:30001\"\n" +
+		"        \"192.0.2.2:3000\": \"lb.example.com:30002\"\n";
 
 	static final class HostListSeedProvider implements SeedCandidateProvider {
 		private volatile List<Host> hosts;
@@ -65,11 +68,11 @@ public class PluginGuideExamplesTest {
 			for (Object host : (List<?>)options.get("hosts")) {
 				list.addAll(Host.parseServiceHosts((String)host));
 			}
-			this.hosts = List.copyOf(list);
+			this.hosts = Collections.unmodifiableList(new ArrayList<>(list));
 		}
 
 		void setHosts(List<Host> hosts) {
-			this.hosts = List.copyOf(hosts);
+			this.hosts = Collections.unmodifiableList(new ArrayList<>(hosts));
 		}
 
 		@Override
@@ -115,7 +118,7 @@ public class PluginGuideExamplesTest {
 		Path file = Files.createTempFile("plugin-guide", ".yaml");
 
 		try {
-			Files.writeString(file, YAML);
+			Files.write(file, YAML.getBytes(StandardCharsets.UTF_8));
 			System.setProperty(CONFIG_SYS_PROP, file.toString());
 
 			ClientPolicy policy = new ClientPolicy();
@@ -134,7 +137,7 @@ public class PluginGuideExamplesTest {
 				assertEquals(TranslationMissMode.STRICT, merged.translationOnMiss);
 
 				SeedCandidateContext ctx = new SeedCandidateContext(null, new Host[0], 0);
-				assertEquals(List.of(new Host("192.0.2.1", 3000), new Host("192.0.2.2", 3000)),
+				assertEquals(Arrays.asList(new Host("192.0.2.1", 3000), new Host("192.0.2.2", 3000)),
 					merged.seedCandidateProvider.refreshSeedCandidates(ctx));
 
 				Optional<Host> hit = merged.addressTranslator.translate(
@@ -149,22 +152,22 @@ public class PluginGuideExamplesTest {
 
 	@Test
 	public void providerReturnsHostsSetByApplication() {
-		HostListSeedProvider provider = new HostListSeedProvider(Map.of("hosts", List.of("192.0.2.1:3000")));
+		HostListSeedProvider provider = new HostListSeedProvider(TestMaps.of("hosts", Arrays.asList("192.0.2.1:3000")));
 		SeedCandidateContext ctx = new SeedCandidateContext(null, new Host[0], 0);
 
 		assertTrue(provider.needsPeriodicRefresh());
 		assertTrue(provider.supportsDeadline());
-		assertEquals(List.of(new Host("192.0.2.1", 3000)), provider.refreshSeedCandidates(ctx));
+		assertEquals(Arrays.asList(new Host("192.0.2.1", 3000)), provider.refreshSeedCandidates(ctx));
 
-		provider.setHosts(List.of(new Host("192.0.2.3", 3000), new Host("192.0.2.4", 3000)));
-		assertEquals(List.of(new Host("192.0.2.3", 3000), new Host("192.0.2.4", 3000)),
+		provider.setHosts(Arrays.asList(new Host("192.0.2.3", 3000), new Host("192.0.2.4", 3000)));
+		assertEquals(Arrays.asList(new Host("192.0.2.3", 3000), new Host("192.0.2.4", 3000)),
 			provider.refreshSeedCandidates(new SeedCandidateContext(null, new Host[0], 30)));
 	}
 
 	@Test
 	public void translatorHitAndMiss() {
 		NatTableTranslator translator = new NatTableTranslator(
-			Map.of("table", Map.of("192.0.2.1:3000", "lb.example.com:30001")));
+			TestMaps.of("table", TestMaps.of("192.0.2.1:3000", "lb.example.com:30001")));
 
 		Optional<Host> hit = translator.translate(
 			new Endpoint("BB9010011AC4202", "node1.example.com", "192.0.2.1", 3000, Endpoint.SourceList.ALTERNATE));

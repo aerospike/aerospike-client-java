@@ -34,6 +34,9 @@
     <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
 
     <java.version>21</java.version>
+    <client.jdk>jdk21</client.jdk>
+    <jdk.src>java21</jdk.src>
+    <client.test.argLine></client.test.argLine>
 
     <maven-compiler-plugin.version>3.14.0</maven-compiler-plugin.version>
     <maven-surefire-plugin.version>2.18.1</maven-surefire-plugin.version>
@@ -54,7 +57,7 @@
     <dependencies>
       <dependency>
         <groupId>com.aerospike</groupId>
-        <artifactId>aerospike-client-jdk21</artifactId>
+        <artifactId>aerospike-client-${client.jdk}</artifactId>
         <version>${project.version}</version>
       </dependency>
 
@@ -176,6 +179,33 @@
   </build>
 
   <profiles>
+    <!--
+      JDK line. Shared sources in src/main/java compile with release 8; each profile adds its
+      own src/main/java8 or src/main/java21 folder and selects the client artifactId.
+    -->
+    <profile>
+      <id>jdk21</id>
+      <activation>
+        <activeByDefault>true</activeByDefault>
+      </activation>
+      <properties>
+        <java.version>21</java.version>
+        <client.jdk>jdk21</client.jdk>
+        <jdk.src>java21</jdk.src>
+      </properties>
+    </profile>
+
+    <profile>
+      <id>jdk8</id>
+      <properties>
+        <java.version>8</java.version>
+        <client.jdk>jdk8</client.jdk>
+        <jdk.src>java8</jdk.src>
+        <!-- Resolve names through the test GuardedResolverProvider, then the default name service. -->
+        <client.test.argLine>-Dsun.net.spi.nameservice.provider.1=dns,guarded -Dsun.net.spi.nameservice.provider.2=default</client.test.argLine>
+      </properties>
+    </profile>
+
     <!--
       Opt-in line coverage of the client classes. This profile attaches the JaCoCo
       agent to every surefire run; the test module's profile of the same id runs the

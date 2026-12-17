@@ -29,6 +29,8 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -142,34 +144,34 @@ public class ClusterViewChangeTest {
 
 		assertEquals(2, client.getNodes().length);
 		awaitTends(3);
-		assertEquals(List.of(), translator.viewChanges);
+		assertEquals(Collections.emptyList(), translator.viewChanges);
 
 		addNode("BB9C", "10.0.0.3:3000");
 		await(() -> client.getNodes().length == 3);
 		await(() -> translator.viewChanges.size() == 1);
-		assertEquals(List.of(1), translator.viewChanges);
+		assertEquals(Arrays.asList(1), translator.viewChanges);
 
 		int peersRequests = servers.get("BB9A").requests("peers-clear-std");
 		generation.incrementAndGet();
 		await(() -> servers.get("BB9A").requests("peers-clear-std") > peersRequests);
 		awaitTends(3);
-		assertEquals(List.of(1), translator.viewChanges);
+		assertEquals(Arrays.asList(1), translator.viewChanges);
 
 		view.remove("BB9C");
 		generation.incrementAndGet();
 		await(() -> client.getNodes().length == 2);
 		await(() -> translator.viewChanges.size() == 2);
-		assertEquals(List.of(1, 2), translator.viewChanges);
+		assertEquals(Arrays.asList(1, 2), translator.viewChanges);
 
 		view.put("BB9B", "10.0.0.22:3000");
 		generation.incrementAndGet();
 		await(() -> translator.viewChanges.size() == 3);
-		assertEquals(List.of(1, 2, 3), translator.viewChanges);
+		assertEquals(Arrays.asList(1, 2, 3), translator.viewChanges);
 		assertEquals(2, client.getNodes().length);
 
 		awaitTends(3);
-		assertEquals(List.of(1, 2, 3), translator.viewChanges);
-		assertEquals(List.of(), viewWarnings());
+		assertEquals(Arrays.asList(1, 2, 3), translator.viewChanges);
+		assertEquals(Collections.emptyList(), viewWarnings());
 	}
 
 	@Test
@@ -186,7 +188,7 @@ public class ClusterViewChangeTest {
 		generation.incrementAndGet();
 		await(() -> client.getNodes().length == 2);
 		await(() -> translator.viewChanges.size() == 2);
-		assertEquals(List.of(1, 2), translator.viewChanges);
+		assertEquals(Arrays.asList(1, 2), translator.viewChanges);
 
 		List<String> logged = viewWarnings();
 		assertEquals(logged.toString(), 2, logged.size());

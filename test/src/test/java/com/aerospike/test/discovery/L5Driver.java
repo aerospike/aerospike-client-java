@@ -24,6 +24,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.PrintStream;
+import java.io.UnsupportedEncodingException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.UnknownHostException;
@@ -1307,13 +1308,22 @@ public final class L5Driver {
 		private boolean open;
 
 		Output() {
-			this(new PrintStream(new FileOutputStream(FileDescriptor.out), false, StandardCharsets.UTF_8), System.err);
+			this(utf8(new FileOutputStream(FileDescriptor.out)), System.err);
 			System.setOut(System.err);
 		}
 
 		Output(PrintStream stdout, PrintStream stderr) {
 			this.stdout = stdout;
 			this.stderr = stderr;
+		}
+
+		private static PrintStream utf8(FileOutputStream out) {
+			try {
+				return new PrintStream(out, false, StandardCharsets.UTF_8.name());
+			}
+			catch (UnsupportedEncodingException e) {
+				throw new IllegalStateException(e);
+			}
 		}
 
 		synchronized void write(LongFunction<String> line) {

@@ -27,6 +27,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Supplier;
@@ -72,12 +73,12 @@ public class YamlDnsDiscoveryConfigTest {
 			" port=" + provider.getPort() + " tlsName=" + provider.getTlsName() + " timeout=" + provider.getTimeout() +
 			" servers=" + provider.getServers());
 
-		assertEquals(List.of("seeds-a.example.com", "seeds-b.example.com."), provider.getNames());
+		assertEquals(Arrays.asList("seeds-a.example.com", "seeds-b.example.com."), provider.getNames());
 		assertEquals(RecordType.SRV, provider.getRecordType());
 		assertEquals(3100, provider.getPort());
 		assertEquals("tls-seed", provider.getTlsName());
 		assertEquals(50, provider.getTimeout());
-		assertEquals(List.of("127.0.0.1:5353", "[::1]:5353"), provider.getServers());
+		assertEquals(Arrays.asList("127.0.0.1:5353", "[::1]:5353"), provider.getServers());
 		assertEquals(SeedMergePolicy.REPLACE, policy.discoveryMergePolicy);
 		assertEquals(99, policy.maxConnsPerNode);
 	}
@@ -87,7 +88,7 @@ public class YamlDnsDiscoveryConfigTest {
 		ClientPolicy policy = new ClientPolicy(new ClientPolicy(), YamlConfigProvider.getConfigProvider(path("dns-defaults")));
 		DnsSeedCandidateProvider provider = (DnsSeedCandidateProvider)policy.seedCandidateProvider;
 
-		assertEquals(List.of("seeds.example.com"), provider.getNames());
+		assertEquals(Arrays.asList("seeds.example.com"), provider.getNames());
 		assertEquals(RecordType.A, provider.getRecordType());
 		assertEquals(DnsSeedCandidateProvider.DEFAULT_PORT, provider.getPort());
 		assertNull(provider.getTlsName());
@@ -160,7 +161,7 @@ public class YamlDnsDiscoveryConfigTest {
 			YamlConfigProvider provider = YamlConfigProvider.getConfigProvider(file.toString());
 			ClientPolicy merged = new ClientPolicy(new ClientPolicy(), provider, true);
 			SeedCandidateProvider dns = merged.seedCandidateProvider;
-			assertEquals(List.of("seeds.example.com"), ((DnsSeedCandidateProvider)dns).getNames());
+			assertEquals(Arrays.asList("seeds.example.com"), ((DnsSeedCandidateProvider)dns).getNames());
 
 			Files.copy(Paths.get(path("dns-reload-changed")), file, StandardCopyOption.REPLACE_EXISTING);
 			assertTrue(file.toFile().setLastModified(file.toFile().lastModified() + 5000));
@@ -169,7 +170,7 @@ public class YamlDnsDiscoveryConfigTest {
 
 			assertEquals(97, merged.maxConnsPerNode);
 			assertSame(dns, merged.seedCandidateProvider);
-			assertEquals(List.of("seeds.example.com"), ((DnsSeedCandidateProvider)dns).getNames());
+			assertEquals(Arrays.asList("seeds.example.com"), ((DnsSeedCandidateProvider)dns).getNames());
 			assertEquals(3100, ((DnsSeedCandidateProvider)dns).getPort());
 		}
 		finally {

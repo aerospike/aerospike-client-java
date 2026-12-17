@@ -24,6 +24,7 @@ import static org.junit.Assert.assertTrue;
 
 import java.net.InetAddress;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -225,7 +226,7 @@ public class TestL2PassThrough extends TestBase {
 
 		try (AerospikeClient client = new AerospikeClient(policy, seed)) {
 			L2Topology.waitFor(() -> {
-				assertEquals(List.of(first.name), L2Topology.nodeNames(client));
+				assertEquals(Arrays.asList(first.name), L2Topology.nodeNames(client));
 
 				for (L2Node peer : nodes.subList(1, nodes.size())) {
 					if (collisions(peer.name).size() < COLLISION_RETRIES) {
@@ -244,7 +245,7 @@ public class TestL2PassThrough extends TestBase {
 				System.out.println("L2-N18-CUSTOM-LOG " + collisions.get(0));
 				assertCollision(collisions.get(0), peer.name, first.name, target, SingleAddressTranslator.class.getName());
 			}
-			assertEquals(List.of(first.name), L2Topology.nodeNames(client));
+			assertEquals(Arrays.asList(first.name), L2Topology.nodeNames(client));
 			TestL2Topology.assertSeedKeysWork("N-18-custom", client, first);
 		}
 	}
@@ -276,7 +277,7 @@ public class TestL2PassThrough extends TestBase {
 
 		try (AerospikeClient client = new AerospikeClient(policy, L2Topology.seed())) {
 			L2Topology.waitFor(() -> {
-				assertEquals(List.of(first.name), L2Topology.nodeNames(client));
+				assertEquals(Arrays.asList(first.name), L2Topology.nodeNames(client));
 				return collisions(a.name).size() >= COLLISION_RETRIES && collisions(b.name).size() >= COLLISION_RETRIES;
 			});
 
@@ -284,7 +285,7 @@ public class TestL2PassThrough extends TestBase {
 			System.out.println("L2-N18-PORT-MAP-RESULT nodes=" + L2Topology.nodeNames(client) + " colliding=[" + a.name +
 				", " + b.name + "] collisionWarnings=" + collisions(a.name).size() + '/' + collisions(b.name).size());
 			System.out.println("L2-N18-PORT-MAP-LOG " + message);
-			assertEquals(List.of(first.name), L2Topology.nodeNames(client));
+			assertEquals(Arrays.asList(first.name), L2Topology.nodeNames(client));
 			assertCollision(message, a.name, b.name, new Host(L2Topology.host, a.port), "port-map");
 			TestL2Topology.assertSeedKeysWork("N-18-port-map", client, first);
 		}
@@ -427,7 +428,7 @@ public class TestL2PassThrough extends TestBase {
 				assertAddress(alternate, h);
 			}
 			assertServedByOwners(row, client, masters, nodes);
-			assertEquals(List.of(), TestL2Topology.warnings);
+			assertEquals(Collections.emptyList(), TestL2Topology.warnings);
 		}
 	}
 
@@ -513,7 +514,7 @@ public class TestL2PassThrough extends TestBase {
 	}
 
 	private static void assertCollision(String message, String nodeA, String nodeB, Host host, String translator) {
-		List<String> expected = List.of(
+		List<String> expected = Arrays.asList(
 			new AerospikeException.TranslationCollision(nodeA, nodeB, host, translator).getMessage(),
 			new AerospikeException.TranslationCollision(nodeB, nodeA, host, translator).getMessage());
 		assertTrue(message + " not in " + expected, expected.contains(message));

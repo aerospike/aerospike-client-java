@@ -106,7 +106,8 @@ public final class NettyEventLoops implements EventLoops {
 		// that requires exact classname equality and does not handle custom classes that might
 		// inherit from these classes.
         try {
-            if (group instanceof IoEventLoopGroup g) {
+            if (group instanceof IoEventLoopGroup) {
+                IoEventLoopGroup g = (IoEventLoopGroup) group;
                 if (g.isIoType(EpollIoHandler.class)) {
                     return EventLoopType.NETTY_EPOLL;
                 } else if (g.isIoType(KQueueIoHandler.class)) {

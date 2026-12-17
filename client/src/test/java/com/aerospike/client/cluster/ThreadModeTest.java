@@ -150,12 +150,12 @@ public class ThreadModeTest {
 
 		List<Host> sleep(long millis, Host... hosts) throws InterruptedException {
 			Thread.sleep(millis);
-			return List.of(hosts);
+			return Arrays.asList(hosts);
 		}
 
 		List<Host> block(Host... hosts) throws InterruptedException {
 			release.await(60, TimeUnit.SECONDS);
-			return List.of(hosts);
+			return Arrays.asList(hosts);
 		}
 
 		@Override
@@ -225,7 +225,7 @@ public class ThreadModeTest {
 	@Test
 	public void defaultPluginsStartNoDiscoveryThread() throws Exception {
 		SeedCandidateProvider[] list = new SeedCandidateProvider[] {
-			null, new StaticSeedCandidateProvider(DEAD_SEED), new Provider(false, (call, p) -> List.of(DEAD_SEED))
+			null, new StaticSeedCandidateProvider(DEAD_SEED), new Provider(false, (call, p) -> Arrays.asList(DEAD_SEED))
 		};
 
 		for (SeedCandidateProvider provider : list) {
@@ -236,7 +236,7 @@ public class ThreadModeTest {
 			try {
 				Cluster cluster = client.getCluster();
 				assertNull(cluster.seedRefresher.getThread());
-				assertEquals(List.of("tend"), newThreadNames(before));
+				assertEquals(Arrays.asList("tend"), newThreadNames(before));
 			}
 			finally {
 				client.close();
@@ -246,7 +246,7 @@ public class ThreadModeTest {
 
 	@Test
 	public void periodicProviderRunsOnDiscoveryThread() throws Exception {
-		Provider provider = new Provider(true, (call, p) -> List.of(new Host("127.0.0.1", 10 + call)));
+		Provider provider = new Provider(true, (call, p) -> Arrays.asList(new Host("127.0.0.1", 10 + call)));
 		ClientPolicy policy = policy(provider);
 		policy.discoveryRefreshInterval = 250;
 
@@ -255,7 +255,7 @@ public class ThreadModeTest {
 
 		try {
 			Cluster cluster = client.getCluster();
-			assertEquals(List.of("discovery", "tend"), newThreadNames(before));
+			assertEquals(Arrays.asList("discovery", "tend"), newThreadNames(before));
 			assertTrue(cluster.seedRefresher.getThread().isDaemon());
 			await(() -> provider.calls.get() >= 4);
 			await(() -> cluster.getSeeds().length == 2 && cluster.getSeeds()[1].port >= 13);
@@ -268,7 +268,7 @@ public class ThreadModeTest {
 
 	@Test
 	public void blockingProviderNeverBlocksTend() throws Exception {
-		Provider provider = new Provider(true, (call, p) -> (call == 1)? List.of(DEAD_SEED) : p.block(B));
+		Provider provider = new Provider(true, (call, p) -> (call == 1)? Arrays.asList(DEAD_SEED) : p.block(B));
 		ClientPolicy policy = policy(provider);
 		policy.discoveryRefreshInterval = 250;
 
@@ -303,7 +303,7 @@ public class ThreadModeTest {
 				running.countDown();
 				return p.block(B);
 			}
-			return List.of(A);
+			return Arrays.asList(A);
 		});
 		SeedRefresher r = refresher(provider, new Host[0], 1000, 1000);
 
@@ -329,7 +329,7 @@ public class ThreadModeTest {
 
 	@Test
 	public void lateSuccessIsPublished() throws Exception {
-		Provider provider = new Provider(true, (call, p) -> (call == 1)? List.of(A) : (call == 2)? p.sleep(150, B) : p.block());
+		Provider provider = new Provider(true, (call, p) -> (call == 1)? Arrays.asList(A) : (call == 2)? p.sleep(150, B) : p.block());
 		SeedRefresher r = refresher(provider, new Host[0], 50, 100);
 
 		try {
@@ -349,7 +349,7 @@ public class ThreadModeTest {
 
 	@Test
 	public void lateEmptyResultIsPublished() throws Exception {
-		Provider provider = new Provider(true, (call, p) -> (call == 1)? List.of(A) : (call == 2)? p.sleep(150) : p.block());
+		Provider provider = new Provider(true, (call, p) -> (call == 1)? Arrays.asList(A) : (call == 2)? p.sleep(150) : p.block());
 		SeedRefresher r = refresher(provider, new Host[] {S}, 50, 100);
 
 		try {
@@ -367,7 +367,7 @@ public class ThreadModeTest {
 
 	@Test
 	public void replaceLateEmptyResultEmptiesSnapshot() throws Exception {
-		Provider provider = new Provider(true, (call, p) -> (call == 1)? List.of(A) : (call == 2)? p.sleep(150) : p.block());
+		Provider provider = new Provider(true, (call, p) -> (call == 1)? Arrays.asList(A) : (call == 2)? p.sleep(150) : p.block());
 		ClientPolicy policy = new ClientPolicy();
 		policy.discoveryMergePolicy = SeedMergePolicy.REPLACE;
 		policy.discoveryRefreshInterval = 50;
@@ -392,7 +392,7 @@ public class ThreadModeTest {
 	public void lateErrorKeepsLastGood() throws Exception {
 		Provider provider = new Provider(true, (call, p) -> {
 			if (call == 1) {
-				return List.of(A);
+				return Arrays.asList(A);
 			}
 			if (call == 2) {
 				p.sleep(150);
@@ -420,7 +420,7 @@ public class ThreadModeTest {
 	public void errorKeepsLastGood() throws Exception {
 		Provider provider = new Provider(true, (call, p) -> {
 			if (call == 1) {
-				return List.of(A);
+				return Arrays.asList(A);
 			}
 			if (call == 2) {
 				throw new IllegalStateException("cloud API down");
@@ -446,13 +446,13 @@ public class ThreadModeTest {
 	public void invalidHostKeepsLastGood() throws Exception {
 		Provider provider = new Provider(true, (call, p) -> {
 			if (call == 1) {
-				return List.of(A);
+				return Arrays.asList(A);
 			}
 			if (call == 2) {
-				return List.of(A, new Host("10.0.0.3", 0), B);
+				return Arrays.asList(A, new Host("10.0.0.3", 0), B);
 			}
 			if (call == 3) {
-				return List.of(B, new Host("", 3000));
+				return Arrays.asList(B, new Host("", 3000));
 			}
 			return p.block(B);
 		});
@@ -477,7 +477,7 @@ public class ThreadModeTest {
 	@Test
 	public void invalidHostAtFirstRefresh() throws Exception {
 		Provider provider = new Provider(true, (call, p) ->
-			(call == 1)? List.of(A, new Host("10.0.0.3", 65536)) : p.block());
+			(call == 1)? Arrays.asList(A, new Host("10.0.0.3", 65536)) : p.block());
 		SeedRefresher r = refresher(provider, new Host[] {S}, 60000, 1000);
 
 		try {
@@ -490,7 +490,7 @@ public class ThreadModeTest {
 			r.close();
 		}
 
-		Provider noSeed = new Provider(true, (call, p) -> (call == 1)? List.of(new Host("10.0.0.3", 0)) : p.block());
+		Provider noSeed = new Provider(true, (call, p) -> (call == 1)? Arrays.asList(new Host("10.0.0.3", 0)) : p.block());
 		ClientPolicy policy = policy(noSeed);
 		policy.discoveryRefreshTimeout = 1000;
 
@@ -504,7 +504,7 @@ public class ThreadModeTest {
 	public void configuredSeedReturnedUnchangedIsPublished() throws Exception {
 		Host seed = new Host("10.0.1.1", 70000);
 		Provider provider = new Provider(true, (call, p) ->
-			(call == 1)? List.of(A) : (call == 2)? List.of(B, seed) : p.block());
+			(call == 1)? Arrays.asList(A) : (call == 2)? Arrays.asList(B, seed) : p.block());
 		SeedRefresher r = refresher(provider, new Host[] {seed}, 50, 100);
 
 		try {
@@ -521,7 +521,7 @@ public class ThreadModeTest {
 	@Test
 	public void overrunsNeverTrip() throws Exception {
 		Provider provider = new Provider(true, (call, p) ->
-			(call == 1)? List.of(A) : (call <= 5)? p.sleep(150, new Host("10.0.0.9", call)) : p.block());
+			(call == 1)? Arrays.asList(A) : (call <= 5)? p.sleep(150, new Host("10.0.0.9", call)) : p.block());
 		SeedRefresher r = refresher(provider, new Host[0], 50, 100);
 
 		try {
@@ -608,7 +608,7 @@ public class ThreadModeTest {
 
 	@Test
 	public void reseedDoesNotWaitForRefreshInFlight() throws Exception {
-		Provider provider = new Provider(true, (call, p) -> (call == 1)? List.of(new Host("127.0.0.1", 11)) : p.block(B));
+		Provider provider = new Provider(true, (call, p) -> (call == 1)? Arrays.asList(new Host("127.0.0.1", 11)) : p.block(B));
 		ClientPolicy policy = policy(provider);
 
 		AerospikeClient client = new AerospikeClient(policy, DEAD_SEED);
@@ -635,7 +635,7 @@ public class ThreadModeTest {
 
 		List<String> copy = new ArrayList<>(events);
 		List<String> attempts = copy.subList(0, copy.indexOf("refresh 2"));
-		assertEquals(List.of("refresh 1", "seed 1", "seed 11"), attempts.subList(0, 3));
+		assertEquals(Arrays.asList("refresh 1", "seed 1", "seed 11"), attempts.subList(0, 3));
 	}
 
 	@Test
@@ -663,7 +663,7 @@ public class ThreadModeTest {
 	@Test
 	public void rejectInvalidRefreshTimeout() {
 		for (int timeout : new int[] {0, -1}) {
-			ClientPolicy policy = policy(new Provider(true, (call, p) -> List.of(DEAD_SEED)));
+			ClientPolicy policy = policy(new Provider(true, (call, p) -> Arrays.asList(DEAD_SEED)));
 			policy.discoveryRefreshTimeout = timeout;
 
 			AerospikeException ae = assertThrows(AerospikeException.class, () -> new AerospikeClient(policy, DEAD_SEED));
@@ -673,7 +673,7 @@ public class ThreadModeTest {
 
 	@Test
 	public void tendModeRunsOnTendWithNoThread() throws Exception {
-		Provider provider = new Provider(true, (call, p) -> List.of(DEAD_SEED));
+		Provider provider = new Provider(true, (call, p) -> Arrays.asList(DEAD_SEED));
 		ClientPolicy policy = policy(provider);
 		policy.discoveryExecutionMode = DiscoveryExecutionMode.TEND;
 		policy.discoveryRefreshInterval = 250;
@@ -684,7 +684,7 @@ public class ThreadModeTest {
 		try {
 			assertNull(client.getCluster().seedRefresher.getThread());
 			await(() -> provider.calls.get() >= 3);
-			assertEquals(List.of("tend"), newThreadNames(before));
+			assertEquals(Arrays.asList("tend"), newThreadNames(before));
 		}
 		finally {
 			client.close();
@@ -696,7 +696,7 @@ public class ThreadModeTest {
 
 	@Test
 	public void closeWaitsForRefreshInFlight() throws Exception {
-		Provider provider = new Provider(true, (call, p) -> (call == 1)? List.of(DEAD_SEED) : p.sleep(400, B));
+		Provider provider = new Provider(true, (call, p) -> (call == 1)? Arrays.asList(DEAD_SEED) : p.sleep(400, B));
 		ClientPolicy policy = policy(provider);
 		policy.discoveryRefreshInterval = 250;
 		policy.discoveryRefreshTimeout = 1000;
@@ -722,7 +722,7 @@ public class ThreadModeTest {
 
 	@Test
 	public void closeWaitsAtMostRefreshTimeout() throws Exception {
-		Provider provider = new Provider(true, (call, p) -> (call == 1)? List.of(DEAD_SEED) : p.block(B));
+		Provider provider = new Provider(true, (call, p) -> (call == 1)? Arrays.asList(DEAD_SEED) : p.block(B));
 		ClientPolicy policy = policy(provider);
 		policy.discoveryRefreshInterval = 250;
 		policy.discoveryRefreshTimeout = 500;
@@ -751,7 +751,7 @@ public class ThreadModeTest {
 
 	@Test
 	public void closeStopsIdleThread() throws Exception {
-		Provider provider = new Provider(true, (call, p) -> List.of(DEAD_SEED));
+		Provider provider = new Provider(true, (call, p) -> Arrays.asList(DEAD_SEED));
 		ClientPolicy policy = policy(provider);
 
 		Set<Thread> before = Thread.getAllStackTraces().keySet();

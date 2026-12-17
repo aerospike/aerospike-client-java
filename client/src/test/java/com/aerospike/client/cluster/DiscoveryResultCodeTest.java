@@ -21,13 +21,13 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
-import java.util.Map;
 
 import org.junit.Test;
 
 import com.aerospike.client.AerospikeException;
 import com.aerospike.client.Host;
 import com.aerospike.client.ResultCode;
+import com.aerospike.client.TestMaps;
 import com.aerospike.client.discovery.Endpoint;
 import com.aerospike.client.discovery.StaticMapAddressTranslator;
 import com.aerospike.client.discovery.TranslationMissMode;
@@ -36,7 +36,7 @@ public class DiscoveryResultCodeTest {
 	@Test
 	public void strictMissIsTranslationMiss() {
 		Endpoint advertised = new Endpoint("BB9A", null, "10.0.0.7", 3000, Endpoint.SourceList.ALTERNATE);
-		StaticMapAddressTranslator translator = new StaticMapAddressTranslator(Map.of("10.0.0.1", "127.0.0.1"));
+		StaticMapAddressTranslator translator = new StaticMapAddressTranslator(TestMaps.of("10.0.0.1", "127.0.0.1"));
 
 		AerospikeException.TranslationMiss tm = assertThrows(AerospikeException.TranslationMiss.class,
 			() -> Cluster.translate(translator, TranslationMissMode.STRICT, advertised));

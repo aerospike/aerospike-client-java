@@ -23,7 +23,7 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import java.util.Arrays;
-import java.util.List;
+import java.util.Collections;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -143,7 +143,7 @@ public class SeedMergePolicyTest {
 		r.tend(1, 1000);
 		assertArrayEquals(new Host[] {S1, S2, D2}, snapshot.get());
 
-		provider.result = call -> List.of();
+		provider.result = call -> Collections.emptyList();
 		r.tend(2, 1000);
 		assertArrayEquals(STATIC, snapshot.get());
 	}
@@ -157,7 +157,7 @@ public class SeedMergePolicyTest {
 		r.tend(1, 1000);
 		assertArrayEquals(new Host[] {D2, S1}, snapshot.get());
 
-		provider.result = call -> List.of();
+		provider.result = call -> Collections.emptyList();
 		r.tend(2, 1000);
 		assertArrayEquals(EMPTY, snapshot.get());
 		assertEquals(2, publishCount.get());
@@ -169,11 +169,11 @@ public class SeedMergePolicyTest {
 		SeedRefresher r = create(SeedMergePolicy.DISCOVERY_ONLY, provider, STATIC);
 		assertArrayEquals(STATIC, init(r, EMPTY));
 
-		provider.result = call -> List.of(D1, D2);
+		provider.result = call -> Arrays.asList(D1, D2);
 		r.tend(1, 1000);
 		assertArrayEquals(new Host[] {D1, D2}, snapshot.get());
 
-		provider.result = call -> List.of();
+		provider.result = call -> Collections.emptyList();
 		r.tend(2, 1000);
 		assertArrayEquals(STATIC, snapshot.get());
 	}
@@ -199,7 +199,7 @@ public class SeedMergePolicyTest {
 				r.tend(3, 1000);
 				assertSame(label, previous, snapshot.get());
 
-				provider.result = call -> List.of();
+				provider.result = call -> Collections.emptyList();
 				provider.sleepMillis = 40;
 				r.tend(4, 1000);
 				assertEquals(label, 1, r.getOverrunCount());
@@ -207,11 +207,11 @@ public class SeedMergePolicyTest {
 					snapshot.get());
 
 				provider.sleepMillis = 0;
-				provider.result = call -> List.of(D1);
+				provider.result = call -> Arrays.asList(D1);
 				r.tend(5, 1000);
 				assertTrue(label, snapshot.get().length > 0);
 
-				provider.result = call -> List.of();
+				provider.result = call -> Collections.emptyList();
 				r.tend(6, 1000);
 				assertArrayEquals(label, (mergePolicy == SeedMergePolicy.REPLACE)? EMPTY : staticSeeds,
 					snapshot.get());
@@ -228,7 +228,7 @@ public class SeedMergePolicyTest {
 
 			r.tend(1, 1000);
 			provider.sleepMillis = 40;
-			provider.result = call -> List.of(D1);
+			provider.result = call -> Arrays.asList(D1);
 
 			for (int i = 1; i <= SeedRefresher.MAX_OVERRUNS; i++) {
 				r.tend(1 + i, 1000);
@@ -306,7 +306,7 @@ public class SeedMergePolicyTest {
 		Host initDiscovered = new Host("127.0.0.1", 2);
 		Host refreshed = new Host("127.0.0.1", 3);
 		TestSeedProvider provider = new TestSeedProvider(true, true);
-		provider.result = call -> (call == 1)? List.of(initDiscovered) : List.of(refreshed);
+		provider.result = call -> (call == 1)? Arrays.asList(initDiscovered) : Arrays.asList(refreshed);
 		ClientPolicy policy = new ClientPolicy();
 		policy.discoveryExecutionMode = DiscoveryExecutionMode.TEND;
 		policy.failIfNotConnected = false;

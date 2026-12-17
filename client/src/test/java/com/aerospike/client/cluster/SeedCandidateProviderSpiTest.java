@@ -24,6 +24,8 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
@@ -73,7 +75,7 @@ public class SeedCandidateProviderSpiTest {
 			if (refreshError != null) {
 				throw refreshError;
 			}
-			return List.of();
+			return Collections.emptyList();
 		}
 
 		@Override
@@ -252,7 +254,7 @@ public class SeedCandidateProviderSpiTest {
 			SeedCandidateContext ctx = contexts.get(i);
 
 			assertEquals("ctx-cluster", ctx.clusterName);
-			assertEquals(List.of(DEAD_SEED, OTHER_SEED), ctx.configuredSeeds);
+			assertEquals(Arrays.asList(DEAD_SEED, OTHER_SEED), ctx.configuredSeeds);
 
 			if (i == 0) {
 				assertEquals(0, ctx.tendIteration);
@@ -281,7 +283,7 @@ public class SeedCandidateProviderSpiTest {
 		SeedCandidateProvider provider = new SeedCandidateProvider() {
 			@Override
 			public List<Host> refreshSeedCandidates(SeedCandidateContext ctx) {
-				return List.of();
+				return Collections.emptyList();
 			}
 
 			@Override
@@ -319,11 +321,11 @@ public class SeedCandidateProviderSpiTest {
 		String prefix = "Seed candidate provider " + TestSeedProvider.class.getName() +
 			" returned invalid host at index ";
 
-		provider.result = call -> List.of(max, new Host("10.0.0.3", 65536), min);
+		provider.result = call -> Arrays.asList(max, new Host("10.0.0.3", 65536), min);
 		r.tend(2, 250);
 		assertSame(seeds, snapshot.get());
 
-		provider.result = call -> List.of(min, max, new Host("10.0.0.1", 0));
+		provider.result = call -> Arrays.asList(min, max, new Host("10.0.0.1", 0));
 		r.tend(4, 250);
 		assertSame(seeds, snapshot.get());
 
@@ -335,7 +337,7 @@ public class SeedCandidateProviderSpiTest {
 			warnings.get(1).contains(prefix +
 			"2: host 10.0.0.1 0 has port 0 outside 1-65535"));
 
-		provider.result = call -> List.of(max);
+		provider.result = call -> Arrays.asList(max);
 		r.tend(6, 250);
 		assertArrayEquals(new Host[] {max}, snapshot.get());
 	}
@@ -355,11 +357,11 @@ public class SeedCandidateProviderSpiTest {
 		String prefix = "Seed candidate provider " + TestSeedProvider.class.getName() +
 			" returned invalid host at index ";
 
-		provider.result = call -> List.of(b, new Host("", 3000));
+		provider.result = call -> Arrays.asList(b, new Host("", 3000));
 		r.tend(2, 250);
 		assertSame(seeds, snapshot.get());
 
-		provider.result = call -> List.of(new Host(null, 3000), b);
+		provider.result = call -> Arrays.asList(new Host(null, 3000), b);
 		r.tend(4, 250);
 		assertSame(seeds, snapshot.get());
 
@@ -396,17 +398,17 @@ public class SeedCandidateProviderSpiTest {
 		snapshot.set(seeds);
 		r.start();
 
-		provider.result = call -> List.of(a, seed);
+		provider.result = call -> Arrays.asList(a, seed);
 		r.tend(2, 250);
 		assertArrayEquals(new Host[] {a, seed}, snapshot.get());
 
-		provider.result = call -> List.of(a, new Host("10.0.1.1", "tls", 0));
+		provider.result = call -> Arrays.asList(a, new Host("10.0.1.1", "tls", 0));
 		r.tend(4, 250);
 		assertArrayEquals(new Host[] {a, seed}, snapshot.get());
 		assertEquals(warnings.toString(), 0, warnings.size());
 
 		Host[] lastGood = snapshot.get();
-		provider.result = call -> List.of(a, new Host("10.0.1.2", 0));
+		provider.result = call -> Arrays.asList(a, new Host("10.0.1.2", 0));
 		r.tend(6, 250);
 		assertSame(lastGood, snapshot.get());
 		assertEquals(warnings.toString(), 1, warnings.size());

@@ -169,7 +169,7 @@ public class AwsTagsSeedRefresherTest {
 			stub.ec2Default(new Reply(403, StubAwsServer.error("UnauthorizedOperation",
 				"You are not authorized to perform this operation.", "ea966190-f9aa-478e-9ede-example")));
 			ThreadModeTest.await(() -> warnings.stream().anyMatch(w -> w.contains("UnauthorizedOperation")));
-			System.out.println("AWS-TAGS-REFRESHER-ERROR snapshot=" + List.of(snapshot.get()) + " warnings=" + warnings);
+			System.out.println("AWS-TAGS-REFRESHER-ERROR snapshot=" + Arrays.asList(snapshot.get()) + " warnings=" + warnings);
 			String warning = warnings.stream().filter(w -> w.contains("UnauthorizedOperation")).findFirst().get();
 
 			assertSame(lastGood, snapshot.get());
@@ -193,7 +193,7 @@ public class AwsTagsSeedRefresherTest {
 			.endpoint(stub.url()).port(1).build();
 
 		try (AerospikeClient client = new AerospikeClient(policy)) {
-			System.out.println("AWS-TAGS-INIT seeds=" + List.of(client.getCluster().getSeeds()));
+			System.out.println("AWS-TAGS-INIT seeds=" + Arrays.asList(client.getCluster().getSeeds()));
 			assertArrayEquals(new Host[] {new Host("127.0.0.1", 1)}, client.getCluster().getSeeds());
 			assertTrue(client.getCluster().seedRefresher.getThread().isAlive());
 		}

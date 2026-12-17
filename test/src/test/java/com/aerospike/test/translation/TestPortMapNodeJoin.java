@@ -21,7 +21,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-import java.util.List;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.concurrent.Future;
 
@@ -32,6 +32,7 @@ import com.aerospike.client.Info;
 import com.aerospike.client.cluster.Node;
 import com.aerospike.client.discovery.PortMapAddressTranslator;
 import com.aerospike.client.policy.ClientPolicy;
+import com.aerospike.test.util.TestMaps;
 
 /**
  * A node whose port-map entry exists before the node does joins when it is added to the cluster,
@@ -43,11 +44,11 @@ public class TestPortMapNodeJoin {
 		assertFalse("Node B " + nodeB + " is already running", nodeBRunning());
 
 		ClientPolicy policy = policy();
-		policy.addressTranslator = new PortMapAddressTranslator(Map.of(
+		policy.addressTranslator = new PortMapAddressTranslator(TestMaps.of(
 			addressA, host + ':' + portA, addressB, host + ':' + portB));
 
 		try (AerospikeClient client = client(policy)) {
-			assertEquals(List.of(nodeA), nodeNames(client));
+			assertEquals(Arrays.asList(nodeA), nodeNames(client));
 			assertAllPartitionsOwned("n19-before", client);
 
 			Node seed = client.getNode(nodeA);
@@ -80,7 +81,7 @@ public class TestPortMapNodeJoin {
 				" startedToPeersChangeMs=" + (peersChanged - started) + " peersChangeToJoinMs=" + joinMs +
 				" limitMs=" + (2 * TEND_INTERVAL) + " tendInterval=" + TEND_INTERVAL);
 
-			assertEquals(List.of(nodeA, nodeB), nodeNames(client));
+			assertEquals(Arrays.asList(nodeA, nodeB), nodeNames(client));
 			assertTrue("Node B joined " + joinMs + "ms after the peers change, limit " + (2 * TEND_INTERVAL) + "ms",
 				joinMs <= 2 * TEND_INTERVAL);
 

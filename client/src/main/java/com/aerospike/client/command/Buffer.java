@@ -19,8 +19,6 @@ package com.aerospike.client.command;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
-import java.util.HexFormat;
-
 import com.aerospike.client.AerospikeException;
 import com.aerospike.client.Value;
 import com.aerospike.client.util.Unpacker;
@@ -220,6 +218,38 @@ public final class Buffer {
 		return new String(buf, offset, length, StandardCharsets.UTF_8);
 	}
 
+	public static String utf8ToString(byte[] buf, int offset, int length, StringBuilder sb) {
+		if (length == 0) {
+			return "";
+		}
+
+		// This method is designed to accommodate multiple string conversions on the same
+		// thread, but without the ThreadLocal overhead.  The StringBuilder instance is
+		// created on the stack and passed in each method invocation.
+		sb.setLength(0);
+		int limit = offset + length;
+		int origoffset = offset;
+
+		while (offset < limit ) {
+			if ((buf[offset] & 0x80) == 0) { // 1 byte
+				char c = (char) buf[offset];
+				sb.append(c);
+				offset++;
+			}
+			else if ((buf[offset] & 0xE0) == 0xC0) { // 2 bytes
+				char c =  (char) (((buf[offset] & 0x1f) << 6) | (buf[offset+1] & 0x3f));
+				sb.append(c);
+				offset += 2;
+			}
+			else {
+				// Encountered an UTF encoding which uses more than 2 bytes.
+				// Use a native function to do the conversion.
+				return new String(buf, origoffset, length, StandardCharsets.UTF_8);
+			}
+		}
+		return sb.toString();
+	}
+
 	/**
 	 * Convert UTF8 numeric digits to an integer.  Negative integers are not supported.
 	 *
@@ -240,11 +270,11 @@ public final class Buffer {
 		if (buf == null || buf.length == 0) {
 			return "";
 		}
-		return HexFormat.of().formatHex(buf);
+		return HexString.format(buf, 0, buf.length);
 	}
 
 	public static String bytesToHexString(byte[] buf, int offset, int length) {
-		return HexFormat.of().formatHex(buf, offset, offset + length);
+		return HexString.format(buf, offset, length);
 	}
 
 	public static Value bytesToLongValue(byte[] buf, int offset, int len) {

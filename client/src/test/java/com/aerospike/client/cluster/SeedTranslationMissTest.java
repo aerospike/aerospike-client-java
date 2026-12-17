@@ -23,6 +23,7 @@ import static org.junit.Assert.assertTrue;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -116,7 +117,7 @@ public class SeedTranslationMissTest {
 	public void strictSeedMissOnLoadBalancerPathFailsConnect() throws Exception {
 		FakeNode a = server("BB9A", UNMAPPED);
 		ClientPolicy policy = policy(TranslationMissMode.STRICT);
-		policy.ipMap = Map.of("0.0.0.0", "0.0.0.0");
+		policy.ipMap = Collections.singletonMap("0.0.0.0", "0.0.0.0");
 
 		AerospikeException.TranslationMiss e = assertThrows(AerospikeException.TranslationMiss.class,
 			() -> new AerospikeClient(policy, new Host("0.0.0.0", a.port())));
@@ -133,7 +134,7 @@ public class SeedTranslationMissTest {
 
 		assertEquals(1, client.getNodes().length);
 		assertEquals("BB9A", client.getNodes()[0].getName());
-		assertEquals(List.of(), misses());
+		assertEquals(Collections.emptyList(), misses());
 	}
 
 	@Test
@@ -144,7 +145,7 @@ public class SeedTranslationMissTest {
 
 		assertEquals(1, client.getNodes().length);
 		assertEquals("BB9A", client.getNodes()[0].getName());
-		assertEquals(List.of(), misses());
+		assertEquals(Collections.emptyList(), misses());
 
 		for (List<String> request : a.requests()) {
 			assertFalse(request.toString(), request.contains("service-clear-std"));
@@ -194,7 +195,7 @@ public class SeedTranslationMissTest {
 		policy.failIfNotConnected = true;
 		policy.timeout = 1000;
 		policy.tendInterval = 5000;
-		policy.ipMap = Map.of("127.0.0.1", "127.0.0.1");
+		policy.ipMap = Collections.singletonMap("127.0.0.1", "127.0.0.1");
 		policy.translationOnMiss = onMiss;
 		return policy;
 	}

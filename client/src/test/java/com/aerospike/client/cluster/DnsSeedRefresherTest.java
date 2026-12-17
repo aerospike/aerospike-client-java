@@ -23,6 +23,7 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
@@ -97,7 +98,7 @@ public class DnsSeedRefresherTest {
 
 		dns.clear();
 		r.tend(2, 1000);
-		System.out.println("DNS-REFRESHER-NXDOMAIN snapshot=" + List.of(snapshot.get()) + " warnings=" + warnings);
+		System.out.println("DNS-REFRESHER-NXDOMAIN snapshot=" + Arrays.asList(snapshot.get()) + " warnings=" + warnings);
 
 		assertSame(lastGood, snapshot.get());
 		assertEquals(warnings.toString(), 1, warnings.size());
@@ -181,7 +182,7 @@ public class DnsSeedRefresherTest {
 		policy.seedCandidateProvider = provider(80);
 
 		try (AerospikeClient client = new AerospikeClient(policy, new Host("127.0.0.1", 1))) {
-			System.out.println("DNS-INIT-STATIC-SEED seeds=" + List.of(client.getCluster().getSeeds()) + " warnings=" + warnings);
+			System.out.println("DNS-INIT-STATIC-SEED seeds=" + Arrays.asList(client.getCluster().getSeeds()) + " warnings=" + warnings);
 			assertArrayEquals(new Host[] {new Host("127.0.0.1", 1)}, client.getCluster().getSeeds());
 			assertTrue(warnings.toString(), warnings.stream().anyMatch(m -> m.startsWith("Seed candidate provider dns failed: ")));
 		}

@@ -351,7 +351,7 @@ public class TestVectorEdgeCases {
 
 	private static int indexOf(byte[] buffer, byte[] target) {
 		for (int i = 0; i <= buffer.length - target.length; i++) {
-			if (Arrays.equals(buffer, i, i + target.length, target, 0, target.length)) {
+			if (Arrays.equals(Arrays.copyOfRange(buffer, i, i + target.length), target)) {
 				return i;
 			}
 		}

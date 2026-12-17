@@ -23,6 +23,8 @@ import static org.junit.Assert.assertTrue;
 
 import java.net.InetAddress;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -44,6 +46,7 @@ import com.aerospike.test.discovery.L2Topology.L2Node;
 import com.aerospike.test.discovery.TestL2Topology.EmptyTranslator;
 import com.aerospike.test.discovery.TestL2Topology.NodeOnlyTranslator;
 import com.aerospike.test.util.TestBase;
+import com.aerospike.test.util.TestMaps;
 
 /**
  * Testing strategy section 4.3 row N-10 and the alternate list cases against the reachable profile
@@ -132,7 +135,7 @@ public class TestL2ReachableNode extends TestBase {
 
 		String hostname = hostOf(alternates(L2Topology.nodes().get(0)).get(0));
 		ClientPolicy policy = alternatePolicy();
-		policy.ipMap = Map.of(hostname, hostname);
+		policy.ipMap = TestMaps.of(hostname, hostname);
 		policy.translationOnMiss = TranslationMissMode.STRICT;
 		assertAlternateJoins("alternate-ipmap-identity-strict", policy, false);
 	}
@@ -231,7 +234,7 @@ public class TestL2ReachableNode extends TestBase {
 			List<String> misses = translationMisses();
 
 			if (! warnsOnMiss) {
-				assertEquals(List.of(), misses);
+				assertEquals(Collections.emptyList(), misses);
 				return;
 			}
 
@@ -253,7 +256,7 @@ public class TestL2ReachableNode extends TestBase {
 
 		try (AerospikeClient client = new AerospikeClient(policy, new Host(L2Topology.host, seed.port))) {
 			L2Topology.waitFor(() -> {
-				assertEquals(List.of(seed.name), L2Topology.nodeNames(client));
+				assertEquals(Arrays.asList(seed.name), L2Topology.nodeNames(client));
 				return TestL2Topology.misses(peer).size() >= MISS_RETRIES;
 			});
 
@@ -269,7 +272,7 @@ public class TestL2ReachableNode extends TestBase {
 			for (String part : new String[] {peer.name, endpoint, "alternate", translator, "pass_through"}) {
 				assertTrue(part + " not in: " + message, message.contains(part));
 			}
-			assertEquals(List.of(seed.name), L2Topology.nodeNames(client));
+			assertEquals(Arrays.asList(seed.name), L2Topology.nodeNames(client));
 			TestL2Topology.assertSeedKeysWork(row, client, seed);
 		}
 	}

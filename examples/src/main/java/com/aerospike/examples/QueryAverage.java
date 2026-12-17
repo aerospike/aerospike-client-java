@@ -102,7 +102,8 @@ public class QueryAverage extends Example {
 			if (rs.next()) {
 				Object obj = rs.getObject();
 
-				if (obj instanceof Map<?,?> map) {
+				if (obj instanceof Map<?,?>) {
+					Map<?,?> map = (Map<?,?>)obj;
 					long sum = (Long)map.get("sum");
 					long count = (Long)map.get("count");
 					double avg = (double) sum / count;

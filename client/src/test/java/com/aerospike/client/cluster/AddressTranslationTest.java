@@ -23,7 +23,6 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
-import java.util.Map;
 import java.util.Optional;
 
 import org.junit.Test;
@@ -31,16 +30,17 @@ import org.junit.Test;
 import com.aerospike.client.AerospikeClient;
 import com.aerospike.client.AerospikeException;
 import com.aerospike.client.Host;
+import com.aerospike.client.TestMaps;
 import com.aerospike.client.discovery.AddressTranslator;
-import com.aerospike.client.discovery.Endpoint;
 import com.aerospike.client.discovery.Endpoint.SourceList;
+import com.aerospike.client.discovery.Endpoint;
 import com.aerospike.client.discovery.StaticMapAddressTranslator;
 import com.aerospike.client.discovery.TranslationMissMode;
 import com.aerospike.client.policy.ClientPolicy;
 
 public class AddressTranslationTest {
 	private static final Endpoint MISSED = new Endpoint("BB9", "tls1", "10.0.0.9", 3000, SourceList.STANDARD);
-	private static final AddressTranslator STATIC_MAP = new StaticMapAddressTranslator(Map.of("10.0.0.1", "192.168.1.1"));
+	private static final AddressTranslator STATIC_MAP = new StaticMapAddressTranslator(TestMaps.of("10.0.0.1", "192.168.1.1"));
 
 	static final class EmptyTranslator implements AddressTranslator {
 		@Override
@@ -120,7 +120,7 @@ public class AddressTranslationTest {
 
 	@Test
 	public void strictHitEqualToAdvertisedIsHit() {
-		AddressTranslator translator = new StaticMapAddressTranslator(Map.of("10.0.0.9", "10.0.0.9"));
+		AddressTranslator translator = new StaticMapAddressTranslator(TestMaps.of("10.0.0.9", "10.0.0.9"));
 
 		assertEquals(new Host("10.0.0.9", "tls1", 3000), Cluster.translate(translator, TranslationMissMode.STRICT, MISSED));
 	}
@@ -214,7 +214,7 @@ public class AddressTranslationTest {
 		ClientPolicy policy = new ClientPolicy();
 		policy.failIfNotConnected = false;
 		policy.timeout = 100;
-		policy.ipMap = Map.of("10.0.0.1", "192.168.1.1");
+		policy.ipMap = TestMaps.of("10.0.0.1", "192.168.1.1");
 
 		for (TranslationMissMode mode : new TranslationMissMode[] {null, TranslationMissMode.PASS_THROUGH}) {
 			policy.translationOnMiss = mode;

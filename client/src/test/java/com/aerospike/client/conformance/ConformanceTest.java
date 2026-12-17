@@ -19,18 +19,17 @@ package com.aerospike.client.conformance;
 import static org.junit.Assert.assertEquals;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.net.HttpURLConnection;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -41,6 +40,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -66,6 +66,7 @@ import com.aerospike.client.AerospikeException;
 import com.aerospike.client.Host;
 import com.aerospike.client.Log;
 import com.aerospike.client.ResultCode;
+import com.aerospike.client.TestMaps;
 import com.aerospike.client.cluster.Cluster;
 import com.aerospike.client.cluster.ConformanceAdapter;
 import com.aerospike.client.cluster.Connection;
@@ -96,9 +97,9 @@ public class ConformanceTest {
 	private static final String FAIL = "fail";
 	private static final String UNSUPPORTED = "unsupported";
 	private static final String BLOCKED = "blocked";
-	private static final Set<String> RESULTS = Set.of(PASS, FAIL, UNSUPPORTED, BLOCKED);
+	private static final Set<String> RESULTS = new HashSet<>(Arrays.asList(PASS, FAIL, UNSUPPORTED, BLOCKED));
 
-	private static final List<String> FIXTURE_ROOTS = List.of("discovery", "tls");
+	private static final List<String> FIXTURE_ROOTS = Arrays.asList("discovery", "tls");
 	private static final String DECLARED = "/conformance/java-declared.yaml";
 	private static final Path REPORT = Paths.get("target", "conformance-report.json");
 	private static final String TLS_REJECT_PREFIX = "Invalid TLS name: ";
@@ -107,13 +108,13 @@ public class ConformanceTest {
 	private static final String ACCESS_KEY = "AKIDCONFORMANCE00000";
 	private static final String SECRET_KEY = "conformance-secret-key-not-real";
 	private static final String SESSION_TOKEN = "conformance-session-token-not-real";
-	private static final Map<String,String> ERROR_MARKERS = Map.of(
+	private static final Map<String,String> ERROR_MARKERS = TestMaps.of(
 		"discovery-failed", "DNS seed discovery failed for every name",
 		"aws-error", "DescribeInstances failed",
 		"timeout", "timed out");
 	private static final String COLLISION = "translation-collision";
 	private static final String SKIP_PREFIX = "Skip address ";
-	private static final Map<Integer,String> RESULT_CATEGORIES = Map.of(ResultCode.TRANSLATION_COLLISION, COLLISION);
+	private static final Map<Integer,String> RESULT_CATEGORIES = TestMaps.of(ResultCode.TRANSLATION_COLLISION, COLLISION);
 	private static final String SEED_NODE = "BB9000000000000";
 
 	private static final List<Map<String,Object>> reportRows = Collections.synchronizedList(new ArrayList<>());
@@ -121,7 +122,6 @@ public class ConformanceTest {
 	private static Process fixtureServer;
 	private static int fixtureDnsPort;
 	private static int fixtureHttpPort;
-	private static HttpClient http;
 
 	@Parameters(name = "{0}")
 	public static Collection<Object[]> data() throws Exception {
@@ -220,7 +220,7 @@ public class ConformanceTest {
 	public static void writeReport() throws Exception {
 		Map<String,Integer> counts = new LinkedHashMap<>();
 
-		for (String result : List.of(PASS, FAIL, UNSUPPORTED, BLOCKED)) {
+		for (String result : Arrays.asList(PASS, FAIL, UNSUPPORTED, BLOCKED)) {
 			counts.put(result, 0);
 		}
 
@@ -241,7 +241,7 @@ public class ConformanceTest {
 		writeJson(sb, report, "");
 		sb.append('\n');
 		Files.createDirectories(REPORT.getParent());
-		Files.writeString(REPORT, sb.toString());
+		Files.write(REPORT, sb.toString().getBytes(StandardCharsets.UTF_8));
 	}
 
 	//-------------------------------------------------------
@@ -480,7 +480,7 @@ public class ConformanceTest {
 		}
 
 		for (Object fact : map(error.get("messageContains")).values()) {
-			List<?> values = (fact instanceof List)? (List<?>)fact : List.of(fact);
+			List<?> values = (fact instanceof List)? (List<?>)fact : Arrays.asList(fact);
 
 			for (Object value : values) {
 				if (! message.contains(String.valueOf(value))) {
@@ -528,7 +528,7 @@ public class ConformanceTest {
 	 */
 	private static List<Endpoint> peerEndpoints(Map<String,Object> input) {
 		if (input.get("hosts") == null) {
-			return List.of(advertised(input));
+			return Collections.singletonList(advertised(input));
 		}
 
 		List<Endpoint> list = new ArrayList<>();
@@ -695,7 +695,7 @@ public class ConformanceTest {
 					}
 				}
 
-				for (String secret : List.of(SECRET_KEY, SESSION_TOKEN)) {
+				for (String secret : Arrays.asList(SECRET_KEY, SESSION_TOKEN)) {
 					if (step.error.contains(secret)) {
 						return new Outcome(FAIL, "refresh " + i + ": message contains a credential secret");
 					}
@@ -732,12 +732,27 @@ public class ConformanceTest {
 		writeJson(sb, selection, "");
 
 		try {
-			HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + fixtureHttpPort +
-				"/fixture/select")).POST(HttpRequest.BodyPublishers.ofString(sb.toString())).build();
-			HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
+			HttpURLConnection conn = (HttpURLConnection)URI.create("http://127.0.0.1:" + fixtureHttpPort +
+				"/fixture/select").toURL().openConnection();
 
-			if (response.statusCode() != 200) {
-				throw new IllegalStateException("fixture server rejected the refresh: " + response.body());
+			try {
+				conn.setRequestMethod("POST");
+				conn.setDoOutput(true);
+
+				try (OutputStream out = conn.getOutputStream()) {
+					out.write(sb.toString().getBytes(StandardCharsets.UTF_8));
+				}
+
+				int status = conn.getResponseCode();
+				InputStream body = (status < 400)? conn.getInputStream() : conn.getErrorStream();
+				String text = (body != null)? new String(readAll(body), StandardCharsets.UTF_8) : "";
+
+				if (status != 200) {
+					throw new IllegalStateException("fixture server rejected the refresh: " + text);
+				}
+			}
+			finally {
+				conn.disconnect();
 			}
 		}
 		catch (IllegalStateException e) {
@@ -802,7 +817,7 @@ public class ConformanceTest {
 
 		try {
 			Process check = new ProcessBuilder("python3", "--version").redirectErrorStream(true).start();
-			check.getInputStream().readAllBytes();
+			readAll(check.getInputStream());
 
 			if (! check.waitFor(10, TimeUnit.SECONDS) || check.exitValue() != 0) {
 				throw new IllegalStateException("python3 --version failed");
@@ -834,7 +849,19 @@ public class ConformanceTest {
 		}
 		fixtureHttpPort = Integer.parseInt(httpPort.group(1));
 		fixtureDnsPort = Integer.parseInt(dnsPort.group(1));
-		http = HttpClient.newHttpClient();
+	}
+
+	private static byte[] readAll(InputStream in) throws IOException {
+		ByteArrayOutputStream out = new ByteArrayOutputStream();
+		byte[] buf = new byte[4096];
+		int n;
+
+		try (InputStream is = in) {
+			while ((n = is.read(buf)) != -1) {
+				out.write(buf, 0, n);
+			}
+		}
+		return out.toByteArray();
 	}
 
 	private static TranslationMissMode onMiss(String value) {
@@ -953,7 +980,7 @@ public class ConformanceTest {
 			doc = new Yaml(new SafeConstructor(new LoaderOptions())).load(in);
 		}
 
-		Map<String,Object> files = (doc == null)? Map.of() : requireDeclaration(doc, DECLARED);
+		Map<String,Object> files = (doc == null)? TestMaps.of() : requireDeclaration(doc, DECLARED);
 
 		for (Map.Entry<String,Object> file : files.entrySet()) {
 			Map<String,Row> fileRows = rows.get(file.getKey());
@@ -1015,7 +1042,7 @@ public class ConformanceTest {
 		Path pom = Paths.get("..", "pom.xml");
 
 		if (Files.isRegularFile(pom)) {
-			Matcher m = Pattern.compile("<revision>([^<]+)</revision>").matcher(Files.readString(pom));
+			Matcher m = Pattern.compile("<revision>([^<]+)</revision>").matcher(new String(Files.readAllBytes(pom), StandardCharsets.UTF_8));
 
 			if (m.find()) {
 				return m.group(1);

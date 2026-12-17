@@ -29,10 +29,10 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
-import java.net.StandardProtocolFamily;
-import java.nio.channels.ServerSocketChannel;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -99,7 +99,7 @@ public class AlternateAddressMissingTest {
 			() -> new NodeValidator().validateNode(client.getCluster(), new Host("127.0.0.1", b.port())));
 
 		assertNames(e.getMessage(), "BB9B", "127.0.0.1 " + b.port(), "useServicesAlternate", "alternate-access-address");
-		assertTrue(b.requests().get(0).containsAll(List.of("node", "service-clear-alt")));
+		assertTrue(b.requests().get(0).containsAll(Arrays.asList("node", "service-clear-alt")));
 	}
 
 	@Test
@@ -212,7 +212,7 @@ public class AlternateAddressMissingTest {
 		}
 		assertEquals(0, b.accepted());
 		assertNames(warnings().get(0), "BB9B", "useServicesAlternate", "alternate-access-address");
-		assertEquals(List.of(List.of("peers-clear-std", "peers-clear-alt"), List.of("peers-clear-std", "peers-clear-alt")),
+		assertEquals(Arrays.asList(Arrays.asList("peers-clear-std", "peers-clear-alt"), Arrays.asList("peers-clear-std", "peers-clear-alt")),
 			a.requests());
 	}
 
@@ -230,7 +230,7 @@ public class AlternateAddressMissingTest {
 		seed.refreshPeers(peers);
 		nodes.addAll(peers.nodes.values());
 
-		assertEquals(List.of("BB9C"), new ArrayList<>(peers.nodes.keySet()));
+		assertEquals(Arrays.asList("BB9C"), new ArrayList<>(peers.nodes.keySet()));
 		assertEquals(-1, seed.getPeersGeneration());
 		assertEquals(0, b.accepted());
 		assertEquals(1, warnings().size());
@@ -265,10 +265,10 @@ public class AlternateAddressMissingTest {
 		seed.refreshPeers(peers);
 		nodes.addAll(peers.nodes.values());
 
-		assertEquals(List.of("BB9B"), new ArrayList<>(peers.nodes.keySet()));
+		assertEquals(Arrays.asList("BB9B"), new ArrayList<>(peers.nodes.keySet()));
 		assertEquals(5, seed.getPeersGeneration());
-		assertEquals(List.of(List.of("peers-clear-std")), a.requests());
-		assertEquals(List.of(), warnings());
+		assertEquals(Arrays.asList(Arrays.asList("peers-clear-std")), a.requests());
+		assertEquals(Collections.emptyList(), warnings());
 	}
 
 	@Test
@@ -369,12 +369,40 @@ public class AlternateAddressMissingTest {
 
 		FakeNode(String name) throws IOException {
 			this.name = name;
-			this.server = ServerSocketChannel.open(StandardProtocolFamily.INET)
-				.bind(new InetSocketAddress("0.0.0.0", 0), 16).socket();
+			this.server = open();
 
 			Thread thread = new Thread(this::accept);
 			thread.setDaemon(true);
 			thread.start();
+		}
+
+		// On macOS a dual-stack wildcard socket can get a port another process listens on at 127.0.0.1,
+		// which then takes the loopback connections. Java 8 can't open an IPv4-only socket, so probe instead.
+		private static ServerSocket open() throws IOException {
+			for (int i = 0; i < 10; i++) {
+				ServerSocket server = new ServerSocket(0, 16);
+
+				if (reachesLoopback(server)) {
+					return server;
+				}
+				server.close();
+			}
+			throw new IOException("No port that 127.0.0.1 reaches");
+		}
+
+		private static boolean reachesLoopback(ServerSocket server) throws IOException {
+			server.setSoTimeout(1000);
+
+			try (Socket probe = new Socket(InetAddress.getLoopbackAddress(), server.getLocalPort());
+				Socket socket = server.accept()) {
+				return true;
+			}
+			catch (IOException ioe) {
+				return false;
+			}
+			finally {
+				server.setSoTimeout(0);
+			}
 		}
 
 		int port() {

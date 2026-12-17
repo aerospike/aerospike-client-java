@@ -18,6 +18,7 @@
 package com.aerospike.client.configuration.serializers.staticconfig;
 
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -42,18 +43,18 @@ public class StaticDiscoveryConfig {
     public static final String STATIC = "static";
     public static final String DNS = "dns";
     public static final String AWS_TAGS = "aws-tags";
-    public static final List<String> PROVIDERS = List.of(STATIC, DNS, AWS_TAGS);
+    public static final List<String> PROVIDERS = Collections.unmodifiableList(Arrays.asList(STATIC, DNS, AWS_TAGS));
 
     /**
      * Built-in provider names accepted from YAML.
      */
-    public static final List<String> YAML_PROVIDERS = List.of(STATIC, DNS, AWS_TAGS);
+    public static final List<String> YAML_PROVIDERS = Collections.unmodifiableList(Arrays.asList(STATIC, DNS, AWS_TAGS));
 
     private static final String AWS = "aws";
-    private static final List<String> MERGE_POLICIES = List.of("merge", "replace", "discovery_only");
+    private static final List<String> MERGE_POLICIES = Collections.unmodifiableList(Arrays.asList("merge", "replace", "discovery_only"));
     private static final List<String> EXECUTION_MODES = Arrays.asList("thread", "tend");
-    private static final List<String> RECORD_TYPES = List.of("a", "srv");
-    private static final List<String> ADDRESS_FIELDS = List.of("private_ip", "public_ip", "private_dns", "public_dns");
+    private static final List<String> RECORD_TYPES = Collections.unmodifiableList(Arrays.asList("a", "srv"));
+    private static final List<String> ADDRESS_FIELDS = Collections.unmodifiableList(Arrays.asList("private_ip", "public_ip", "private_dns", "public_dns"));
 
     /**
      * {@code provider}: {@code static}, {@code dns}, {@code aws-tags} or a name registered with

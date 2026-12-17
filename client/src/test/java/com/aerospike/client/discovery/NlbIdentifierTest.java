@@ -27,6 +27,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.regex.Pattern;
 
@@ -59,7 +60,7 @@ public class NlbIdentifierTest {
 			addMembers(cls, ids);
 		}
 
-		assertTrue(ids.toString(), ids.containsAll(List.of("AddressTranslator", "SeedCandidateProvider",
+		assertTrue(ids.toString(), ids.containsAll(Arrays.asList("AddressTranslator", "SeedCandidateProvider",
 			"SourceList", "ALTERNATE", "translate", "PassThroughAddressTranslator", "INSTANCE")));
 		assertNone(ids);
 	}
@@ -69,7 +70,7 @@ public class NlbIdentifierTest {
 		List<String> ids = new ArrayList<>();
 		addMembers(ClientPolicy.class, ids);
 
-		assertTrue(ids.toString(), ids.containsAll(List.of("ipMap", "addressTranslator", "translationOnMiss",
+		assertTrue(ids.toString(), ids.containsAll(Arrays.asList("ipMap", "addressTranslator", "translationOnMiss",
 			"seedCandidateProvider", "discoveryMergePolicy", "discoveryRefreshInterval",
 			"discoveryTendRefreshDeadline", "useServicesAlternate", "setAddressTranslator", "setSeedCandidateProvider")));
 		assertNone(ids);
@@ -89,7 +90,7 @@ public class NlbIdentifierTest {
 			}
 		}
 
-		assertTrue(ids.toString(), ids.containsAll(List.of("provider", "merge_policy", "refresh_interval_ms",
+		assertTrue(ids.toString(), ids.containsAll(Arrays.asList("provider", "merge_policy", "refresh_interval_ms",
 			"tend_refresh_deadline_ms", "names", "record_type", "port", "tls_name", "timeout_ms", "servers",
 			"on_miss", "static_map", "port_map", "static-map", "port-map", "pass-through", "pass_through")));
 		assertNone(ids);
@@ -97,7 +98,7 @@ public class NlbIdentifierTest {
 
 	private static List<Class<?>> discoveryTypes() throws Exception {
 		Path dir = Paths.get(AddressTranslator.class.getResource("AddressTranslator.class").toURI()).getParent();
-		String pkg = AddressTranslator.class.getPackageName();
+		String pkg = AddressTranslator.class.getPackage().getName();
 		List<Class<?>> types = new ArrayList<>();
 
 		try (DirectoryStream<Path> files = Files.newDirectoryStream(dir, "*.class")) {

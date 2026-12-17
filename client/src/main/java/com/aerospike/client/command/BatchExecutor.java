@@ -17,10 +17,12 @@
 package com.aerospike.client.command;
 
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import com.aerospike.client.AerospikeException;
 import com.aerospike.client.cluster.Cluster;
+import com.aerospike.client.cluster.SyncThreads;
 import com.aerospike.client.policy.BatchPolicy;
 
 public final class BatchExecutor {
@@ -28,8 +30,10 @@ public final class BatchExecutor {
 	public static void execute(Cluster cluster, BatchPolicy policy, IBatchCommand[] commands, BatchStatus status) {
 		cluster.addCommandCount();
 
-		if (commands.length <= 1) {
-			// Run batch request in same thread.
+		int maxConcurrentThreads = SyncThreads.maxConcurrentThreads(policy.maxConcurrentThreads);
+
+		if (maxConcurrentThreads == 1 || commands.length <= 1) {
+			// Run batch requests sequentially in same thread.
 			for (IBatchCommand command : commands) {
 				try {
 					command.execute();
@@ -39,24 +43,109 @@ public final class BatchExecutor {
 						command.setInDoubt();
 					}
 					status.setException(ae);
+
+					if (!policy.respondAllKeys) {
+						throw ae;
+					}
 				}
 				catch (Throwable e) {
 					command.setInDoubt();
 					status.setException(new AerospikeException(e));
+
+					if (!policy.respondAllKeys) {
+						throw e;
+					}
 				}
 			}
 			status.checkException();
 			return;
 		}
 
-		// Start virtual threads.
-		try (ExecutorService es = Executors.newThreadPerTaskExecutor(cluster.threadFactory);) {
-			for (IBatchCommand command : commands) {
-				es.execute(command);
-			}
+		// Run batch requests in parallel in separate threads.
+		BatchExecutor executor = new BatchExecutor(cluster.getThreadPool(), maxConcurrentThreads, commands, status);
+		executor.execute();
+	}
+
+	private final BatchStatus status;
+	private final ExecutorService threadPool;
+	private final AtomicBoolean done;
+	private final AtomicInteger completedCount;
+	private final IBatchCommand[] commands;
+	private final int maxConcurrentThreads;
+	private boolean completed;
+
+	/**
+	 * Batch executors are created internally. This constructor only exists to maintain api
+	 * compatibility.
+	 */
+	public BatchExecutor() {
+		this(null, 0, new IBatchCommand[0], null);
+	}
+
+	private BatchExecutor(ExecutorService threadPool, int maxConcurrentThreads, IBatchCommand[] commands, BatchStatus status) {
+		this.commands = commands;
+		this.status = status;
+		this.threadPool = threadPool;
+		this.done = new AtomicBoolean();
+		this.completedCount = new AtomicInteger();
+		this.maxConcurrentThreads = (maxConcurrentThreads == 0 || maxConcurrentThreads >= commands.length)?
+									commands.length : maxConcurrentThreads;
+	}
+
+	void execute() {
+		// Start threads.
+		for (int i = 0; i < maxConcurrentThreads; i++) {
+			IBatchCommand cmd = commands[i];
+			cmd.setParent(this);
+			threadPool.execute(cmd);
 		}
+
+		// Multiple threads write to the batch record array/list, so one might think that memory barriers
+		// are needed. That should not be necessary because of this synchronized waitTillComplete().
+		waitTillComplete();
 
 		// Throw an exception if an error occurred.
 		status.checkException();
+	}
+
+	void onComplete() {
+		int finished = completedCount.incrementAndGet();
+
+		if (finished < commands.length) {
+			int nextThread = finished + maxConcurrentThreads - 1;
+
+			// Determine if a new thread needs to be started.
+			if (nextThread < commands.length && ! done.get()) {
+				// Start new thread.
+				IBatchCommand cmd = commands[nextThread];
+				cmd.setParent(this);
+				threadPool.execute(cmd);
+			}
+		}
+		else {
+			// Ensure executor succeeds or fails exactly once.
+			if (done.compareAndSet(false, true)) {
+				notifyCompleted();
+			}
+		}
+	}
+
+	boolean isDone() {
+		return done.get();
+	}
+
+	private synchronized void waitTillComplete() {
+		while (! completed) {
+			try {
+				super.wait();
+			}
+			catch (InterruptedException ie) {
+			}
+		}
+	}
+
+	private synchronized void notifyCompleted() {
+		completed = true;
+		super.notify();
 	}
 }

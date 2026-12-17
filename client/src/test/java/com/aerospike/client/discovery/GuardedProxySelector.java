@@ -21,6 +21,7 @@ import java.net.Proxy;
 import java.net.ProxySelector;
 import java.net.SocketAddress;
 import java.net.URI;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -53,7 +54,7 @@ public final class GuardedProxySelector extends ProxySelector {
 		if (ARMED.get()) {
 			throw new AssertionError("Unexpected socket connect: " + uri);
 		}
-		return (builtin != null)? builtin.select(uri) : List.of(Proxy.NO_PROXY);
+		return (builtin != null)? builtin.select(uri) : Arrays.asList(Proxy.NO_PROXY);
 	}
 
 	@Override

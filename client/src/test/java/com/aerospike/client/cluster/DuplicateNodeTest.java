@@ -159,7 +159,7 @@ public class DuplicateNodeTest {
 		assertSame(current, cluster.getNodes()[0]);
 		assertFalse(stale.isActive());
 		assertTrue(current.isActive());
-		assertEquals(List.of(), moves());
+		assertEquals(Collections.emptyList(), moves());
 	}
 
 	@Test
@@ -240,7 +240,7 @@ public class DuplicateNodeTest {
 			assertSame(oldX, node(cluster, X));
 			assertSame(oldY, node(cluster, Y));
 		}
-		assertEquals(List.of(), moves());
+		assertEquals(Collections.emptyList(), moves());
 
 		x.closeConnections();
 		return cluster;

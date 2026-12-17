@@ -29,6 +29,8 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -42,6 +44,7 @@ import com.aerospike.client.AerospikeException;
 import com.aerospike.client.Host;
 import com.aerospike.client.Log;
 import com.aerospike.client.ResultCode;
+import com.aerospike.client.TestMaps;
 import com.aerospike.client.discovery.AddressTranslator;
 import com.aerospike.client.discovery.Endpoint;
 import com.aerospike.client.discovery.SeedCandidateContext;
@@ -67,7 +70,7 @@ public class ProviderRegistrationTest {
 		@Override
 		public List<Host> refreshSeedCandidates(SeedCandidateContext ctx) {
 			contexts.add(ctx);
-			return List.of();
+			return Collections.emptyList();
 		}
 
 		@Override
@@ -125,12 +128,12 @@ public class ProviderRegistrationTest {
 		ClientPolicy policy = new ClientPolicy(registered(), new YamlConfigProvider(path("registered")));
 
 		assertTrue(policy.seedCandidateProvider instanceof RecordingProvider);
-		assertEquals(Map.of("merge_policy", "merge", "service", "aerospike", "endpoints", List.of("127.0.0.1:1")),
+		assertEquals(TestMaps.of("merge_policy", "merge", "service", "aerospike", "endpoints", Arrays.asList("127.0.0.1:1")),
 			((RecordingProvider)policy.seedCandidateProvider).options);
 		assertEquals(SeedMergePolicy.MERGE, policy.discoveryMergePolicy);
 
 		assertTrue(policy.addressTranslator instanceof TableTranslator);
-		assertEquals(Map.of("on_miss", "strict", "table", Map.of("10.0.0.1:3000", "127.0.0.1:1")),
+		assertEquals(TestMaps.of("on_miss", "strict", "table", TestMaps.of("10.0.0.1:3000", "127.0.0.1:1")),
 			((TableTranslator)policy.addressTranslator).options);
 		assertEquals(TranslationMissMode.STRICT, policy.translationOnMiss);
 		assertEquals(99, policy.maxConnsPerNode);
@@ -140,8 +143,8 @@ public class ProviderRegistrationTest {
 	public void nameOnlyGivesEmptyOptions() throws Exception {
 		ClientPolicy policy = new ClientPolicy(registered(), new YamlConfigProvider(path("registered-name-only")));
 
-		assertEquals(Map.of(), ((RecordingProvider)policy.seedCandidateProvider).options);
-		assertEquals(Map.of(), ((TableTranslator)policy.addressTranslator).options);
+		assertEquals(TestMaps.of(), ((RecordingProvider)policy.seedCandidateProvider).options);
+		assertEquals(TestMaps.of(), ((TableTranslator)policy.addressTranslator).options);
 	}
 
 	@Test
@@ -154,7 +157,7 @@ public class ProviderRegistrationTest {
 
 			assertNotNull(client.getConfigProvider());
 			assertEquals(1, provider.contexts.size());
-			assertEquals(List.of(new Host("127.0.0.1", 1)), provider.contexts.get(0).configuredSeeds);
+			assertEquals(Arrays.asList(new Host("127.0.0.1", 1)), provider.contexts.get(0).configuredSeeds);
 			assertTrue(policy.addressTranslator instanceof TableTranslator);
 			assertEquals(1, providerOptions.size());
 			assertEquals(1, translatorOptions.size());
@@ -247,14 +250,14 @@ public class ProviderRegistrationTest {
 	public void builtInNameRejectedAtRegistration() {
 		ClientPolicy policy = new ClientPolicy();
 
-		for (String name : List.of("static", "dns", "aws-tags")) {
+		for (String name : Arrays.asList("static", "dns", "aws-tags")) {
 			AerospikeException ae = assertThrows(AerospikeException.class,
 				() -> policy.registerSeedCandidateProvider(name, RecordingProvider::new));
 			assertEquals(ResultCode.CLIENT_ERROR, ae.getResultCode());
 			assertTrue(ae.getMessage(), ae.getMessage().contains("'" + name + "': built-in name"));
 		}
 
-		for (String name : List.of("static-map", "port-map", "pass-through")) {
+		for (String name : Arrays.asList("static-map", "port-map", "pass-through")) {
 			AerospikeException ae = assertThrows(AerospikeException.class,
 				() -> policy.registerAddressTranslator(name, TableTranslator::new));
 			assertEquals(ResultCode.CLIENT_ERROR, ae.getResultCode());

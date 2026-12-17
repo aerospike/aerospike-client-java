@@ -22,19 +22,19 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -117,7 +117,6 @@ final class L2Topology {
 	private static final Pattern UPSTREAM_PORT = Pattern.compile("\"upstream\":\"[^\"]*:(\\d+)\"");
 	private static final Pattern LISTEN_PORT = Pattern.compile("\"listen\":\"[^\"]*:(\\d+)\"");
 	private static final Pattern PEER = Pattern.compile("\\[([0-9A-Fa-f]+),([^,\\[\\]]*),\\[((?:[^\\[\\]]|\\[[^\\]]*\\])*)\\]\\]");
-	private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
 	private static List<L2Node> nodes;
 
 	static final String host = required("DISCOVERY_ENDPOINT_HOSTNAME");
@@ -126,7 +125,7 @@ final class L2Topology {
 	static final Map<String,Integer> proxyPorts = proxyPorts(required("DISCOVERY_PROXY_MAP"));
 	static final String subset = required("DISCOVERY_SUBSET");
 	static final String toxiproxyUrl = required("TOXIPROXY_URL");
-	static final List<String> containers = List.of(required("AEROSPIKE_CONTAINER_NAMES").split(","));
+	static final List<String> containers = Arrays.asList(required("AEROSPIKE_CONTAINER_NAMES").split(","));
 	static final String controlDir = optional("DISCOVERY_CONTROL_DIR");
 	static final String reachableNode = optional("DISCOVERY_REACHABLE_NODE");
 	static final String passThroughBranch = optional("DISCOVERY_PASS_THROUGH_BRANCH");
@@ -429,12 +428,7 @@ final class L2Topology {
 	 * Enable or disable a Toxiproxy listener.
 	 */
 	static void setListener(String proxy, boolean enabled) throws IOException, InterruptedException {
-		HttpRequest request = HttpRequest.newBuilder(URI.create(toxiproxyUrl + "/proxies/" + proxy))
-			.timeout(Duration.ofSeconds(10))
-			.header("Content-Type", "application/json")
-			.POST(HttpRequest.BodyPublishers.ofString("{\"enabled\":" + enabled + "}"))
-			.build();
-		HttpResponse<String> response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+		Response response = toxiproxy("POST", "/proxies/" + proxy, "{\"enabled\":" + enabled + "}");
 
 		System.out.println("L2-TOXIPROXY " + proxy + " enabled=" + enabled + " status=" + response.statusCode() +
 			' ' + response.body());
@@ -465,7 +459,7 @@ final class L2Topology {
 	 * Create a Toxiproxy listener on {@code port} and return that port.
 	 */
 	static int addListener(String proxy, int port, String upstream) throws IOException, InterruptedException {
-		HttpResponse<String> response = toxiproxy("POST", "/proxies", "{\"name\":\"" + proxy + "\",\"listen\":\"0.0.0.0:" +
+		Response response = toxiproxy("POST", "/proxies", "{\"name\":\"" + proxy + "\",\"listen\":\"0.0.0.0:" +
 			port + "\",\"upstream\":\"" + upstream + "\",\"enabled\":true}");
 
 		System.out.println("L2-TOXIPROXY add " + proxy + " status=" + response.statusCode() + ' ' + response.body());
@@ -474,7 +468,7 @@ final class L2Topology {
 	}
 
 	static void removeListener(String proxy) throws IOException, InterruptedException {
-		HttpResponse<String> response = toxiproxy("DELETE", "/proxies/" + proxy, null);
+		Response response = toxiproxy("DELETE", "/proxies/" + proxy, null);
 
 		System.out.println("L2-TOXIPROXY remove " + proxy + " status=" + response.statusCode());
 		assertEquals(proxy + ": " + response.body(), 204, response.statusCode());
@@ -486,7 +480,7 @@ final class L2Topology {
 	 */
 	static void addToxic(String proxy, String name, String type, String stream, double toxicity, String attributes)
 		throws IOException, InterruptedException {
-		HttpResponse<String> response = toxiproxy("POST", "/proxies/" + proxy + "/toxics", "{\"name\":\"" + name +
+		Response response = toxiproxy("POST", "/proxies/" + proxy + "/toxics", "{\"name\":\"" + name +
 			"\",\"type\":\"" + type + "\",\"stream\":\"" + stream + "\",\"toxicity\":" + toxicity +
 			",\"attributes\":" + attributes + '}');
 
@@ -496,7 +490,7 @@ final class L2Topology {
 	}
 
 	static void removeToxic(String proxy, String name) throws IOException, InterruptedException {
-		HttpResponse<String> response = toxiproxy("DELETE", "/proxies/" + proxy + "/toxics/" + name, null);
+		Response response = toxiproxy("DELETE", "/proxies/" + proxy + "/toxics/" + name, null);
 
 		System.out.println("L2-TOXIPROXY toxic remove " + proxy + ' ' + name + " status=" + response.statusCode());
 		assertEquals(proxy + ": " + response.body(), 204, response.statusCode());
@@ -506,7 +500,7 @@ final class L2Topology {
 	 * Return the toxics of a Toxiproxy listener as the JSON array the control API returns.
 	 */
 	static String toxics(String proxy) throws IOException, InterruptedException {
-		HttpResponse<String> response = toxiproxy("GET", "/proxies/" + proxy + "/toxics", null);
+		Response response = toxiproxy("GET", "/proxies/" + proxy + "/toxics", null);
 
 		assertEquals(proxy + ": " + response.body(), 200, response.statusCode());
 		return response.body();
@@ -516,7 +510,7 @@ final class L2Topology {
 	 * Return the port a Toxiproxy listener forwards to.
 	 */
 	static int upstreamPort(String proxy) throws IOException, InterruptedException {
-		HttpResponse<String> response = toxiproxy("GET", "/proxies/" + proxy, null);
+		Response response = toxiproxy("GET", "/proxies/" + proxy, null);
 		Matcher m = UPSTREAM_PORT.matcher(response.body());
 
 		assertEquals(proxy + ": " + response.body(), 200, response.statusCode());
@@ -525,7 +519,7 @@ final class L2Topology {
 	}
 
 	static Set<Integer> listenerPorts() throws IOException, InterruptedException {
-		HttpResponse<String> response = toxiproxy("GET", "/proxies", null);
+		Response response = toxiproxy("GET", "/proxies", null);
 		Matcher m = LISTEN_PORT.matcher(response.body());
 		Set<Integer> set = new HashSet<>(proxyPorts.values());
 
@@ -537,14 +531,60 @@ final class L2Topology {
 		return set;
 	}
 
-	private static HttpResponse<String> toxiproxy(String method, String path, String body)
-		throws IOException, InterruptedException {
-		HttpRequest request = HttpRequest.newBuilder(URI.create(toxiproxyUrl + path))
-			.timeout(Duration.ofSeconds(10))
-			.header("Content-Type", "application/json")
-			.method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body))
-			.build();
-		return HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+	private static Response toxiproxy(String method, String path, String body) throws IOException {
+		HttpURLConnection conn = (HttpURLConnection)URI.create(toxiproxyUrl + path).toURL().openConnection();
+
+		try {
+			conn.setConnectTimeout(5000);
+			conn.setReadTimeout(10000);
+			conn.setRequestMethod(method);
+			conn.setRequestProperty("Content-Type", "application/json");
+
+			if (body != null) {
+				conn.setDoOutput(true);
+
+				try (OutputStream out = conn.getOutputStream()) {
+					out.write(body.getBytes(StandardCharsets.UTF_8));
+				}
+			}
+
+			int status = conn.getResponseCode();
+			InputStream in = (status < 400) ? conn.getInputStream() : conn.getErrorStream();
+			ByteArrayOutputStream buf = new ByteArrayOutputStream();
+
+			if (in != null) {
+				try (InputStream is = in) {
+					byte[] chunk = new byte[4096];
+					int n;
+
+					while ((n = is.read(chunk)) != -1) {
+						buf.write(chunk, 0, n);
+					}
+				}
+			}
+			return new Response(status, new String(buf.toByteArray(), StandardCharsets.UTF_8));
+		}
+		finally {
+			conn.disconnect();
+		}
+	}
+
+	private static final class Response {
+		private final int status;
+		private final String body;
+
+		Response(int status, String body) {
+			this.status = status;
+			this.body = body;
+		}
+
+		int statusCode() {
+			return status;
+		}
+
+		String body() {
+			return body;
+		}
 	}
 
 	/**
