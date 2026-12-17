@@ -2,10 +2,11 @@
 
 ## AI coding agent entry point
 
-The Aerospike Java client — Maven artifact `com.aerospike:aerospike-client-jdk21`.
+The Aerospike Java client — Maven artifacts `com.aerospike:aerospike-client-jdk21` (Java 21+) and
+`com.aerospike:aerospike-client-jdk8` (Java 8+), each also published with Bouncy Castle crypto
+as `aerospike-client-bc-jdk21` / `aerospike-client-bc-jdk8`. All four are built from this tree.
 Authoritative version: `<revision>` in the root `pom.xml`.
-Requires Java 21+ and Maven 3.9.5+.
-The `stage-jdk8` branch builds the Java 8 artifact.
+Building requires JDK 21 and Maven 3.9.5+.
 
 ### What to read, by task
 
@@ -31,7 +32,7 @@ aerospike-client-java/
 ├── README.md              entry point (this file)
 ├── AGENTS.md              pointer to the section above
 ├── pom.xml                parent POM — modules and the authoritative <revision>
-├── CLIENT-DEV.md          contributor-facing: branch porting between stage and stage-jdk8
+├── CLIENT-DEV.md          contributor-facing: JDK 8 / JDK 21 source layout
 ├── client/                client library source — the API surface
 │   ├── README.md          build notes + SubMilliPost capability map
 │   ├── src/main/java/com/aerospike/client/
@@ -105,11 +106,27 @@ Complementary to this repo, which is authoritative for the Java API surface.
 
 ### Prerequisites
 
-* Java 21+
+* JDK 21 (the jdk8 artifact is compiled with `--release 8`)
 * Maven 3.9.5+
 
 The source code can be imported into any Java IDE.
 Maven build scripts are also provided.
+
+Maven profiles select the artifact. The defaults are `jdk21` and `gnu`:
+
+| Command | Artifact | Crypto library |
+| --- | --- | --- |
+| `mvn install` | `aerospike-client-jdk21` | gnu-crypto |
+| `mvn install -Pbouncycastle` | `aerospike-client-bc-jdk21` | bcprov-jdk18on |
+| `mvn install -Pjdk8` | `aerospike-client-jdk8` | gnu-crypto |
+| `mvn install -Pjdk8,bouncycastle` | `aerospike-client-bc-jdk8` | bcprov-jdk18on |
+
+Shared sources live in `client/src/main/java` and must compile with `--release 8`. Code that needs a
+newer API lives in same-named classes under `client/src/main/java21` and `client/src/main/java8`;
+tests that apply to one JDK only live under `client/src/test/java21` and `client/src/test/java8`.
+The crypto variants live in `client/src/main/crypto-gnu` and `client/src/main/crypto-bouncycastle`
+(see [CRYPTO.md](CRYPTO.md)). The `verify` phase fails if the jar, its publish POM or its runtime
+dependencies reference the other crypto library.
 
 ### Build
 

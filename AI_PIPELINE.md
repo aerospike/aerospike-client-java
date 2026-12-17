@@ -7,8 +7,24 @@ still be true for the *next* task.
 
 ## Project shape
 
-Maven multi-module, Java 21 (`<java.version>21</java.version>`), version
-`10.4.0` carried by the `${revision}` property in the root `pom.xml`.
+Maven multi-module, version carried by the `${revision}` property in the root
+`pom.xml`. One tree builds four jars, selected by profile (defaults `jdk21` and `gnu`):
+
+| Command | Artifact |
+| --- | --- |
+| `mvn install` | `aerospike-client-jdk21` (gnu-crypto) |
+| `mvn install -Pbouncycastle` | `aerospike-client-bc-jdk21` (bcprov-jdk18on) |
+| `mvn install -Pjdk8` | `aerospike-client-jdk8` (gnu-crypto) |
+| `mvn install -Pjdk8,bouncycastle` | `aerospike-client-bc-jdk8` (bcprov-jdk18on) |
+
+Standard Maven layout. Shared code in `client/src/main/java` must compile with
+`--release 8`; JDK-specific internal classes with the same name live in
+`client/src/main/java21` and `client/src/main/java8` (tests: `client/src/test/java21`,
+`client/src/test/java8`, `client/src/test/resources-java21`, `client/src/test/resources-java8`).
+`Crypto.java` lives in `client/src/main/crypto-gnu` and `client/src/main/crypto-bouncycastle`.
+The `verify` phase fails if a jar, its publish POM or its runtime dependencies reference the
+other crypto library. Pass the same `-P` profiles to every Maven command in a session,
+including runs from `test/`.
 
 | Module | Contents |
 | --- | --- |
@@ -84,9 +100,20 @@ mvn -o -pl client test
 
 The `test/` module's `skipTests=true` default does **not** apply here.
 
+To run them for the jdk8 artifact on a real JDK 8 runtime (compiling with
+`--release 8` on a newer JDK is not a JDK 8 run), run Maven itself on JDK 8;
+Maven 3.9 runs on Java 8:
+
+```bash
+JAVA_HOME=~/.sdkman/candidates/java/8.0.432-amzn mvn -o install -Pjdk8 -pl client
+JAVA_HOME=~/.sdkman/candidates/java/8.0.432-amzn mvn -o install -Pjdk8,bouncycastle -pl client
+# integration suites against the jdk8 artifact on JDK 8 (install the client first, as above)
+cd test && JAVA_HOME=~/.sdkman/candidates/java/8.0.432-amzn mvn -o test -Pjdk8 -DskipTests=false -DrunSuite='**/SuiteSync.class'
+```
+
 ### Integration tests (live server)
 
-`test/src/`. **A live Aerospike server is required**; the suites default to
+`test/src/test/java/`. **A live Aerospike server is required**; the suites default to
 `127.0.0.1:3000`.
 
 Two properties control what runs, both defined in `test/pom.xml`:
@@ -107,7 +134,7 @@ mvn -o test -DskipTests=false -DrunSuite='**/TestExpErrorDetail.class'
 mvn -o test -DskipTests=false
 ```
 
-Available suites (`test/src/com/aerospike/test/`): `SuiteAll`, `SuiteSync`,
+Available suites (`test/src/test/java/com/aerospike/test/`): `SuiteAll`, `SuiteSync`,
 `SuiteAsync`, `SuiteErrorDetail`, `SuiteEmpty`.
 
 `SuiteAsync` defaults to `EventLoopType.DIRECT_NIO`, the built-in NIO event loop,
@@ -120,7 +147,7 @@ transports cannot be loaded on Apple silicon — epoll and io_uring ship as
 path testable on a macOS host.
 
 Server connection and auth flags are passed as one space-separated string in the
-`args` system property, parsed by `test/src/com/aerospike/test/util/Args.java`:
+`args` system property, parsed by `test/src/test/java/com/aerospike/test/util/Args.java`:
 
 ```bash
 mvn -o test -DskipTests=false -Dargs="-h 127.0.0.1 -p 3000 -n test"
@@ -162,7 +189,7 @@ fails even on an untouched tree. Run the suites you are about to gate on
 
 ## Architecture
 
-Public API under `client/src/com/aerospike/client/`:
+Public API under `client/src/main/java/com/aerospike/client/`:
 
 | Package | Role |
 | --- | --- |
@@ -177,7 +204,7 @@ Public API under `client/src/com/aerospike/client/`:
 | `query`, `task`, `admin`, `metrics`, `configuration`, `lua`, `listener`, `util` | Queries, long-running tasks, security admin, metrics, dynamic config, UDF support, callbacks, helpers |
 
 Unit tests under `client/src/test/java/`. Integration tests under
-`test/src/com/aerospike/test/`: `sync/basic`, `sync/query`, `async`, with
+`test/src/test/java/com/aerospike/test/`: `sync/basic`, `sync/query`, `async`, with
 shared helpers in `util`.
 
 ## Conventions

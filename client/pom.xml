@@ -85,6 +85,9 @@
       <id>bouncycastle</id>
       <properties>
         <crypto.type>-bc</crypto.type>
+        <crypto.forbidden.package>gnu/crypto</crypto.forbidden.package>
+        <crypto.forbidden.artifact>gnu-crypto</crypto.forbidden.artifact>
+        <crypto.pom>bouncycastle_pom.xml</crypto.pom>
       </properties>
 
       <dependencies>
@@ -122,7 +125,7 @@
                 <configuration>
                   <artifacts>
                     <artifact>
-                      <file>${project.build.directory}/deploy-resources/bouncycastle_pom.xml</file>
+                      <file>${project.build.directory}/deploy-resources/${crypto.pom}</file>
                       <type>pom</type>
                     </artifact>
                   </artifacts>
@@ -142,6 +145,9 @@
 
       <properties>
         <crypto.type></crypto.type>
+        <crypto.forbidden.package>org/bouncycastle</crypto.forbidden.package>
+        <crypto.forbidden.artifact>org.bouncycastle</crypto.forbidden.artifact>
+        <crypto.pom>gnu_pom.xml</crypto.pom>
       </properties>
 
       <dependencies>
@@ -180,7 +186,7 @@
                 <configuration>
                   <artifacts>
                     <artifact>
-                      <file>${project.build.directory}/deploy-resources/gnu_pom.xml</file>
+                      <file>${project.build.directory}/deploy-resources/${crypto.pom}</file>
                       <type>pom</type>
                     </artifact>
                   </artifacts>
@@ -269,6 +275,64 @@
                   </filterchain>
                 </copy>
               </target>
+            </configuration>
+          </execution>
+          <execution>
+            <!-- Each jar, its publish POM and its runtime dependencies must reference only its own crypto library. -->
+            <id>check-crypto-isolation</id>
+            <phase>verify</phase>
+            <goals>
+              <goal>run</goal>
+            </goals>
+            <configuration>
+              <target>
+                <fail message="Classes reference ${crypto.forbidden.package}">
+                  <condition>
+                    <resourcecount when="greater" count="0">
+                      <fileset dir="${project.build.outputDirectory}" includes="**/*.class">
+                        <contains text="${crypto.forbidden.package}/"/>
+                      </fileset>
+                    </resourcecount>
+                  </condition>
+                </fail>
+                <fail message="Publish POM references ${crypto.forbidden.artifact}">
+                  <condition>
+                    <resourcecount when="greater" count="0">
+                      <fileset dir="${project.build.directory}/deploy-resources" includes="${crypto.pom}">
+                        <contains text="${crypto.forbidden.artifact}"/>
+                      </fileset>
+                    </resourcecount>
+                  </condition>
+                </fail>
+                <fail message="Runtime dependencies include ${crypto.forbidden.artifact}">
+                  <condition>
+                    <resourcecount when="greater" count="0">
+                      <fileset file="${project.build.directory}/runtime-dependencies.txt">
+                        <contains text="${crypto.forbidden.artifact}"/>
+                      </fileset>
+                    </resourcecount>
+                  </condition>
+                </fail>
+              </target>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-dependency-plugin</artifactId>
+        <version>3.7.0</version>
+        <executions>
+          <execution>
+            <id>list-runtime-dependencies</id>
+            <phase>package</phase>
+            <goals>
+              <goal>list</goal>
+            </goals>
+            <configuration>
+              <includeScope>runtime</includeScope>
+              <outputFile>${project.build.directory}/runtime-dependencies.txt</outputFile>
             </configuration>
           </execution>
         </executions>
