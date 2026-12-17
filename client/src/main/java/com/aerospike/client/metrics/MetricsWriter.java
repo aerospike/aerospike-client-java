@@ -201,6 +201,7 @@ public final class MetricsWriter implements MetricsListener {
 		sb.append(',');
 		sb.append(mem);
 		sb.append(',');
+		ClusterThreadsColumn.write(sb, cluster);
 		sb.append(cluster.getRecoverQueueSize());
 		sb.append(',');
 		sb.append(cluster.getInvalidNodeCount()); // Cumulative. Not reset on each interval.
