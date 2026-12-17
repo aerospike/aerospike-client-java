@@ -16,6 +16,7 @@
  */
 package com.aerospike.client.command;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import com.aerospike.client.AerospikeClient;
@@ -651,7 +652,21 @@ public final class Batch {
 		@Override
 		public void run() {
 			try {
-				execute();
+				runCommand();
+			}
+			finally {
+				parent.onComplete();
+			}
+		}
+
+		final void runCommand() {
+			try {
+				if (!splitRetry) {
+					execute();
+				}
+				else {
+					executeCommand();
+				}
 			}
 			catch (AerospikeException ae) {
 				if (ae.getInDoubt()) {
@@ -662,9 +677,6 @@ public final class Batch {
 			catch (Throwable e) {
 				setInDoubt();
 				status.setException(new AerospikeException(e));
-			}
-			finally {
-				parent.onComplete();
 			}
 		}
 
@@ -742,7 +754,8 @@ public final class Batch {
 
 			splitRetry = true;
 
-			// Run batch requests sequentially in same thread.
+			List<BatchCommand> commands = new ArrayList<BatchCommand>(batchNodes.size());
+
 			for (BatchNode batchNode : batchNodes) {
 				BatchCommand command = createCommand(batchNode);
 				command.parent = parent;
@@ -753,30 +766,9 @@ public final class Batch {
 				command.iteration = iteration;
 				command.commandSentCounter = commandSentCounter;
 				command.deadline = deadline;
-
-				try {
-					cluster.addRetry();
-					command.executeCommand();
-				}
-				catch (AerospikeException ae) {
-					if (ae.getInDoubt()) {
-						command.setInDoubt();
-					}
-					status.setException(ae);
-
-					if (!batchPolicy.respondAllKeys) {
-						throw ae;
-					}
-				}
-				catch (Throwable e) {
-					command.setInDoubt();
-					status.setException(new AerospikeException(e));
-
-					if (!batchPolicy.respondAllKeys) {
-						throw e;
-					}
-				}
+				commands.add(command);
 			}
+			BatchRetry.execute(cluster, batchPolicy, status, commands);
 			return true;
 		}
 
