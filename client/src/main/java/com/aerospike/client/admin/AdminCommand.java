@@ -34,6 +34,7 @@ import com.aerospike.client.command.Buffer;
 import com.aerospike.client.command.Command;
 import com.aerospike.client.policy.AdminPolicy;
 import com.aerospike.client.policy.AuthMode;
+import com.aerospike.client.util.CommandBuffer;
 import com.aerospike.client.util.Version;
 
 public class AdminCommand {
@@ -100,7 +101,7 @@ public class AdminCommand {
 		public long sessionExpiration = 0;
 
 		public LoginCommand(Cluster cluster, Connection conn) throws IOException {
-			super();
+			super(CommandBuffer.get(8192));
 
 			conn.setTimeout(cluster.loginTimeout);
 
@@ -192,7 +193,7 @@ public class AdminCommand {
 
 	public static boolean authenticate(Cluster cluster, Connection conn, byte[] sessionToken)
 		throws IOException {
-		AdminCommand command = new AdminCommand();
+		AdminCommand command = new AdminCommand(CommandBuffer.get(8192));
 		return command.authenticateSession(cluster, conn, sessionToken);
 	}
 
@@ -557,9 +558,7 @@ public class AdminCommand {
 			int receiveSize = ((int)(size & 0xFFFFFFFFFFFFL));
 
 			if (receiveSize > 0) {
-				if (receiveSize > dataBuffer.length) {
-					dataBuffer = new byte[receiveSize];
-				}
+				dataBuffer = CommandBuffer.resize(dataBuffer, receiveSize);
 				conn.readFully(dataBuffer, receiveSize);
 				conn.updateLastUsed();
 				status = parseBlock(receiveSize);

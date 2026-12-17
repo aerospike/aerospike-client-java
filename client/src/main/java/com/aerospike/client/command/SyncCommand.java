@@ -34,6 +34,7 @@ import com.aerospike.client.cluster.ConnectionRecover;
 import com.aerospike.client.cluster.Node;
 import com.aerospike.client.metrics.LatencyType;
 import com.aerospike.client.policy.Policy;
+import com.aerospike.client.util.CommandBuffer;
 import com.aerospike.client.util.Util;
 
 public abstract class SyncCommand extends Command {
@@ -385,13 +386,11 @@ public abstract class SyncCommand extends Command {
 
 	@Override
 	protected void sizeBuffer() {
-		dataBuffer = new byte[dataOffset];
+		dataBuffer = CommandBuffer.get(dataOffset);
 	}
 
 	protected void sizeBuffer(int size) {
-		if (size > dataBuffer.length) {
-			dataBuffer = new byte[size];
-		}
+		dataBuffer = CommandBuffer.resize(dataBuffer, size);
 	}
 
 	protected boolean retryBatch(

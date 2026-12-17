@@ -30,7 +30,7 @@ public final class Crypto {
 	 */
 	public static byte[] computeDigest(String setName, Value key) {
 		int size = Buffer.estimateSizeUtf8Quick(setName) + 1 + key.estimateKeySize();
-		byte[] buffer = new byte[size];
+		byte[] buffer = CommandBuffer.get(size);
 		int setLength = Buffer.stringToUtf8(setName, buffer, 0);
 
 		buffer[setLength] = (byte)key.getType();

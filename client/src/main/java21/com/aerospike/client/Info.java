@@ -26,6 +26,7 @@ import com.aerospike.client.cluster.Connection;
 import com.aerospike.client.cluster.Node;
 import com.aerospike.client.command.Buffer;
 import com.aerospike.client.policy.InfoPolicy;
+import com.aerospike.client.util.CommandBuffer;
 import com.aerospike.client.util.Crypto;
 
 /**
@@ -360,7 +361,7 @@ public class Info {
 	public Info(Connection conn, String command) throws AerospikeException {
 		int size = Buffer.estimateSizeUtf8Quick(command) + 9;
 
-		buffer = new byte[size];
+		buffer = CommandBuffer.get(size);
 		offset = 8; // Skip size field.
 
 		// The command format is: <name1>\n<name2>\n...
@@ -382,7 +383,7 @@ public class Info {
 	public Info(Node node, Connection conn, String command) throws AerospikeException {
 		int size = Buffer.estimateSizeUtf8Quick(command) + 9;
 
-		buffer = new byte[size];
+		buffer = CommandBuffer.get(size);
 		offset = 8; // Skip size field.
 
 		// The command format is: <name1>\n<name2>\n...
@@ -407,7 +408,7 @@ public class Info {
 			size += Buffer.estimateSizeUtf8Quick(command) + 1;
 		}
 
-		buffer = new byte[size];
+		buffer = CommandBuffer.get(size);
 		offset = 8; // Skip size field.
 
 		// The command format is: <name1>\n<name2>\n...
@@ -434,7 +435,7 @@ public class Info {
 			size += Buffer.estimateSizeUtf8Quick(command) + 1;
 		}
 
-		buffer = new byte[size];
+		buffer = CommandBuffer.get(size);
 		offset = 8; // Skip size field.
 
 		// The command format is: <name1>\n<name2>\n...
@@ -460,7 +461,7 @@ public class Info {
 			size += Buffer.estimateSizeUtf8Quick(command) + 1;
 		}
 
-		buffer = new byte[size];
+		buffer = CommandBuffer.get(size);
 		offset = 8; // Skip size field.
 
 		// The command format is: <name1>\n<name2>\n...
@@ -479,7 +480,7 @@ public class Info {
 	 * @param conn			connection to server node
 	 */
 	public Info(Connection conn) throws AerospikeException {
-		buffer = new byte[8];
+		buffer = CommandBuffer.get(8);
 		offset = 8;  // Skip size field.
 		sendCommand(null, conn);
 	}
@@ -493,7 +494,7 @@ public class Info {
 	 * @param conn			connection to server node
 	 */
 	public Info(Node node, Connection conn) throws AerospikeException {
-		buffer = new byte[8];
+		buffer = CommandBuffer.get(8);
 		offset = 8;  // Skip size field.
 		sendCommand(node, conn);
 	}
@@ -531,9 +532,7 @@ public class Info {
 			size = Buffer.bytesToLong(buffer, 0);
 			length = (int)(size & 0xFFFFFFFFFFFFL);
 
-			if (length > buffer.length) {
-				buffer = new byte[length];
-			}
+			buffer = CommandBuffer.resize(buffer, length);
 			conn.readFully(buffer, length);
 			bytesIn += length;
 			if (node != null && node.areMetricsEnabled()) {

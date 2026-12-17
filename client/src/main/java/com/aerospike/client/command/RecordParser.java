@@ -30,6 +30,7 @@ import com.aerospike.client.SubCode;
 import com.aerospike.client.Txn;
 import com.aerospike.client.cluster.Connection;
 import com.aerospike.client.command.Command.OpResults;
+import com.aerospike.client.util.CommandBuffer;
 
 public final class RecordParser {
 	public final byte[] dataBuffer;
@@ -128,9 +129,7 @@ public final class RecordParser {
 		}*/
 
 		// Read remaining message bytes.
-		if (receiveSize > buffer.length) {
-			buffer = new byte[receiveSize];
-		}
+		buffer = CommandBuffer.resize(buffer, receiveSize);
 
 		conn.readFully(buffer, receiveSize, Command.STATE_READ_DETAIL, socketTimeout, totalTimeout, deadline);
 		bytesIn += receiveSize;
