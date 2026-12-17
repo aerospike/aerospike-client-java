@@ -44,4 +44,9 @@ public final class SyncThreads {
 	public static int maxConcurrentThreads(int maxConcurrentThreads) {
 		return maxConcurrentThreads;
 	}
+
+	public static void appendThreadsInUse(StringBuilder sb, int threadsInUse) {
+		sb.append("threadsInUse: " + threadsInUse);
+		sb.append(System.lineSeparator());
+	}
 }

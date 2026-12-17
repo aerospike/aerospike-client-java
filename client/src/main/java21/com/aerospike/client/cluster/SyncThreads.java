@@ -42,4 +42,7 @@ public final class SyncThreads {
 		// Virtual threads are cheap, so always issue all batch node commands in parallel.
 		return 0;
 	}
+
+	public static void appendThreadsInUse(StringBuilder sb, int threadsInUse) {
+	}
 }
