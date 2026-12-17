@@ -55,7 +55,7 @@ import javax.swing.border.EtchedBorder;
 import com.aerospike.client.AerospikeException;
 
 public class GuiDisplay implements ActionListener {
-	private static String sourcePath = "src/com/aerospike/examples/";
+	private static String sourcePath = "src/main/java/com/aerospike/examples/";
 
 	private Parameters params;
 	private Console console;

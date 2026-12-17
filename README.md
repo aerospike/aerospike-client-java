@@ -12,15 +12,15 @@ The `stage-jdk8` branch builds the Java 8 artifact.
 | Task | Read first | Authoritative for |
 |---|---|---|
 | First read/write | `examples/README.md` → `PutGet`, `StoreKey` | what one call does |
-| Policies, timeouts, retries | `client/src/com/aerospike/client/policy/` | parameter semantics |
+| Policies, timeouts, retries | `client/src/main/java/com/aerospike/client/policy/` | parameter semantics |
 | Single-record and `operate()` | `examples/.../Operate.java`, `OperateList.java` | operation composition |
 | Batch commands | `examples/.../Batch.java`, `test/.../sync/basic/` | behavior, edge cases |
-| Collection data types | `client/src/com/aerospike/client/cdt/` | operation set |
-| Expressions, path expressions | `client/src/com/aerospike/client/exp/` | operation set |
+| Collection data types | `client/src/main/java/com/aerospike/client/cdt/` | operation set |
+| Expressions, path expressions | `client/src/main/java/com/aerospike/client/exp/` | operation set |
 | Queries, secondary indexes | `examples/.../Query*.java`, `test/.../sync/query/` | behavior |
 | Transactions | `test/.../sync/basic/` | behavior |
-| Async, event loops | `client/src/com/aerospike/client/async/`, `test/.../async/` | behavior |
-| Errors and result codes | `client/src/com/aerospike/client/{AerospikeException,ResultCode}.java` | codes |
+| Async, event loops | `client/src/main/java/com/aerospike/client/async/`, `test/.../async/` | behavior |
+| Errors and result codes | `client/src/main/java/com/aerospike/client/{AerospikeException,ResultCode}.java` | codes |
 | Unit tests (no server) | `client/src/test/java/` | client-module JUnit; runs during `mvn install` |
 | Idiomatic use at feature scale | SubMilliPost — see below | when and why |
 
@@ -34,7 +34,7 @@ aerospike-client-java/
 ├── CLIENT-DEV.md          contributor-facing: branch porting between stage and stage-jdk8
 ├── client/                client library source — the API surface
 │   ├── README.md          build notes + SubMilliPost capability map
-│   ├── src/com/aerospike/client/
+│   ├── src/main/java/com/aerospike/client/
 │       ├── policy/        read, write, batch, query, txn policies
 │       ├── cdt/           list and map operations
 │       ├── exp/           filter and operation expressions
@@ -49,12 +49,12 @@ aerospike-client-java/
 │   └── src/test/java/     unit tests (no server; surefire unskipped)
 ├── examples/              ~34 runnable single-purpose programs
 │   ├── README.md          example → description table
-│   └── src/com/aerospike/examples/
+│   └── src/main/java/com/aerospike/examples/
 ├── test/                  JUnit suite — ~78 test classes
 │   ├── README.md          ./run_tests and its options
 │   ├── run_tests
 │   ├── run_coverage       coverage report merged across server configurations
-│   └── src/com/aerospike/test/{sync/basic,sync/query,async,tls,util}
+│   └── src/test/java/com/aerospike/test/{sync/basic,sync/query,async,tls,util}
 ├── benchmarks/            load generator, not an API reference
 └── .claude/skills/        contributor-facing: port-to-jdk21, port-to-jdk8
 ```
@@ -87,9 +87,9 @@ Anything contradicting the Javadoc on a signature is stale. Report it rather tha
 
 Three mistakes observed in generated code. Each names the wrong approach first.
 
-* **Don't special-case a one-key batch into a single-record call.** The client already does it: `BatchNodeList.generate()` splits keys per node, and a per-node sub-batch of size 1 is issued as `BatchSingle.*` (sync) or `AsyncBatchSingle.*` (async). Call the batch method unconditionally. Read `client/src/com/aerospike/client/BatchRecord.java`.
-* **Don't loop a single-record `get`/`delete`/`exists`/`operate` over a key list.** Every one of those has a batch overload that issues one command per node; the `@see` on each single-record overload names it. Read `client/src/com/aerospike/client/IAerospikeClient.java`.
-* **Don't conclude that path-based removal is missing.** `modifyByPath` removes: pass `Exp.removeResult()` as the modify expression and every element the context path matches is deleted (server 8.1.1+). Read `client/src/com/aerospike/client/cdt/CdtOperation.java` and `client/src/com/aerospike/client/exp/CdtExp.java`.
+* **Don't special-case a one-key batch into a single-record call.** The client already does it: `BatchNodeList.generate()` splits keys per node, and a per-node sub-batch of size 1 is issued as `BatchSingle.*` (sync) or `AsyncBatchSingle.*` (async). Call the batch method unconditionally. Read `client/src/main/java/com/aerospike/client/BatchRecord.java`.
+* **Don't loop a single-record `get`/`delete`/`exists`/`operate` over a key list.** Every one of those has a batch overload that issues one command per node; the `@see` on each single-record overload names it. Read `client/src/main/java/com/aerospike/client/IAerospikeClient.java`.
+* **Don't conclude that path-based removal is missing.** `modifyByPath` removes: pass `Exp.removeResult()` as the modify expression and every element the context path matches is deleted (server 8.1.1+). Read `client/src/main/java/com/aerospike/client/cdt/CdtOperation.java` and `client/src/main/java/com/aerospike/client/exp/CdtExp.java`.
 
 ### Verifying generated code
 

@@ -12,8 +12,8 @@ on:
       - reopened
       - synchronize
     paths:
-      - client/src/com/aerospike/client/discovery/**
-      - client/src/com/aerospike/client/cluster/**
+      - client/src/main/java/com/aerospike/client/discovery/**
+      - client/src/main/java/com/aerospike/client/cluster/**
       - client/src/test/java/com/aerospike/client/discovery/TranslateLatencyTest.java
   workflow_dispatch:
 

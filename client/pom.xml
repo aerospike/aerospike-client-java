@@ -129,7 +129,7 @@
                 <phase>process-resources</phase>
                 <configuration>
                   <target>
-                    <copy file="crypto/bouncycastle/Crypto.java" tofile="src/com/aerospike/client/util/Crypto.java" overwrite="true"/>
+                    <copy file="crypto/bouncycastle/Crypto.java" tofile="src/main/java/com/aerospike/client/util/Crypto.java" overwrite="true"/>
                   </target>
                 </configuration>
                 <goals>
@@ -194,7 +194,7 @@
                 <phase>process-resources</phase>
                 <configuration>
                   <target>
-                    <copy file="crypto/gnu/Crypto.java" tofile="src/com/aerospike/client/util/Crypto.java" overwrite="true"/>
+                    <copy file="crypto/gnu/Crypto.java" tofile="src/main/java/com/aerospike/client/util/Crypto.java" overwrite="true"/>
                   </target>
                 </configuration>
                 <goals>
@@ -211,13 +211,6 @@
   <build>
     <!-- This just makes sure that the final jar that is  built has expected format. The pom will/can look differently -->
     <finalName>aerospike-client${crypto.type}-jdk21-${project.version}</finalName>
-    <sourceDirectory>${project.basedir}/src</sourceDirectory>
-    <testSourceDirectory>${project.basedir}/src/test/java</testSourceDirectory>
-    <resources>
-      <resource>
-        <directory>${project.basedir}/src/resources</directory>
-      </resource>
-    </resources>
 
     <plugins>
       <plugin>
@@ -226,31 +219,7 @@
           <configuration>
               <source>21</source>
               <target>21</target>
-              <!-- sourceDirectory is src/, so restrict the explicit compile list to src/com. -->
-              <includes>
-                <include>com/**/*.java</include>
-              </includes>
           </configuration>
-      </plugin>
-
-      <plugin>
-        <artifactId>maven-antrun-plugin</artifactId>
-        <version>3.1.0</version>
-        <executions>
-          <execution>
-            <id>strip-test-output-from-main-classes</id>
-            <phase>process-classes</phase>
-            <goals>
-              <goal>run</goal>
-            </goals>
-            <configuration>
-              <target>
-                <!-- javac still discovers src/test/java via sourcepath; do not ship those classes. -->
-                <delete dir="${project.build.outputDirectory}/test"/>
-              </target>
-            </configuration>
-          </execution>
-        </executions>
       </plugin>
 
       <plugin>
@@ -288,9 +257,6 @@
         <artifactId>maven-jar-plugin</artifactId>
         <version>3.4.2</version>
         <configuration>
-          <excludes>
-            <exclude>test/**</exclude>
-          </excludes>
           <archive>
             <manifest>
               <addDefaultImplementationEntries>true</addDefaultImplementationEntries>
@@ -320,7 +286,7 @@
           <show>public</show>
           <splitindex>true</splitindex>
           <bottom>Copyright &#169; 2012&#x2013;{currentYear} Aerospike, Inc. All rights reserved.</bottom>
-          <sourcepath>${basedir}/src</sourcepath>
+          <sourcepath>${basedir}/src/main/java</sourcepath>
           <sourceFileIncludes>
             <include>com/aerospike/client/*</include>
             <include>com/aerospike/client/cdt/*</include>
