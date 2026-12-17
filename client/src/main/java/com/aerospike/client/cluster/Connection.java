@@ -48,7 +48,6 @@ import javax.security.auth.x500.X500Principal;
 import com.aerospike.client.AerospikeException;
 import com.aerospike.client.Log;
 import com.aerospike.client.policy.TlsPolicy;
-import com.aerospike.client.util.Util;
 
 /**
  * Socket connection wrapper.
@@ -752,9 +751,7 @@ public final class Connection implements Closeable {
 			socket.close();
 		}
 		catch (Throwable e) {
-			if (Log.errorEnabled()) {
-				Log.error("Error closing socket: " + Util.getErrorMessage(e));
-			}
+			ConnectionLog.closeFailed(e);
 		}
 	}
 
