@@ -70,7 +70,6 @@ import com.aerospike.client.metrics.DepartedNodes;
 import com.aerospike.client.metrics.MetricsCollector;
 import com.aerospike.client.metrics.MetricsExportManager;
 import com.aerospike.client.metrics.MetricsExporter;
-import com.aerospike.client.metrics.MetricsExporterType;
 import com.aerospike.client.metrics.MetricsListener;
 import com.aerospike.client.metrics.MetricsPolicy;
 import com.aerospike.client.metrics.MetricsSnapshot;
@@ -1686,28 +1685,15 @@ public class Cluster implements Runnable, Closeable {
 	}
 
 	private MetricsExportManager createExportManager(MetricsPolicy mp) {
-		List<MetricsExporter> list;
+		List<MetricsExporter> registered = mp.registeredExportTargets();
+		List<MetricsExporter> list = new ArrayList<MetricsExporter>(registered.size() + 1);
 		MetricsWriter writer = null;
 
-		switch (mp.resolveExporter()) {
-		case FILE:
-			if (mp.reportDir != null && ! mp.reportDir.isEmpty()) {
-				writer = new MetricsWriter(mp.reportDir, mp);
-				list = new ArrayList<MetricsExporter>(1);
-				list.add(writer);
-			}
-			else {
-				list = new ArrayList<MetricsExporter>(0);
-			}
-			break;
+		list.addAll(registered);
 
-		case CUSTOM:
-			list = mp.getExporters();
-			break;
-
-		default:
-			list = new ArrayList<MetricsExporter>(0);
-			break;
+		if (mp.runsFileWriter()) {
+			writer = new MetricsWriter(mp.reportDir, mp);
+			list.add(writer);
 		}
 
 		return new MetricsExportManager(this, departedNodes, list, writer,
@@ -1732,18 +1718,17 @@ public class Cluster implements Runnable, Closeable {
 
 		MetricsExportManager mgr = metricsExportManager;
 		long intervalMillis = mp.resolveExportIntervalMillis(tendInterval);
-		MetricsExporterType type = mp.resolveExporter();
-		boolean deliveryChanged = mgr == null || type != old.resolveExporter();
+		boolean deliveryChanged = mgr == null || ! mgr.sameExporters(mp.registeredExportTargets());
 
 		if (! deliveryChanged) {
-			if (type == MetricsExporterType.FILE) {
-				MetricsWriter w = mgr.getWriter();
-				String dir = (w != null)? w.getDir() : "";
-				String newDir = (mp.reportDir != null)? mp.reportDir : "";
-				deliveryChanged = ! dir.equals(newDir) || mp.reportSizeLimit != old.reportSizeLimit;
+			MetricsWriter w = mgr.getWriter();
+
+			if (mp.runsFileWriter()) {
+				deliveryChanged = w == null || ! w.getDir().equals(mp.reportDir) ||
+					mp.reportSizeLimit != old.reportSizeLimit;
 			}
-			else if (type == MetricsExporterType.CUSTOM) {
-				deliveryChanged = ! mgr.sameExporters(mp.getExporters());
+			else {
+				deliveryChanged = w != null;
 			}
 		}
 

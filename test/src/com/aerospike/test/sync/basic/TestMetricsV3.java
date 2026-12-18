@@ -237,6 +237,34 @@ public class TestMetricsV3 extends TestSync {
 	}
 
 	@Test
+	public void omittedExporterRunsFileAndRegistered() throws Exception {
+		Path dir = Files.createTempDirectory("metricsv3");
+
+		try {
+			// Exporter omitted: the file writer runs and registered exporters are also called.
+			List<MetricsSnapshot> received = new CopyOnWriteArrayList<>();
+			MetricsPolicy policy = newPolicy();
+			policy.exporter = null;
+			policy.reportDir = dir.toString();
+			policy.addExporter(received::add);
+			client.enableMetrics(policy);
+
+			runWorkload();
+			client.disableMetrics();
+
+			assertFalse(received.isEmpty());
+
+			File[] files = dir.toFile().listFiles((d, name) -> name.startsWith("metrics-") && name.endsWith(".log"));
+			assertNotNull(files);
+			assertEquals(1, files.length);
+			assertTrue(Files.readAllLines(files[0].toPath(), StandardCharsets.UTF_8).size() >= 2);
+		}
+		finally {
+			deleteDir(dir.toFile());
+		}
+	}
+
+	@Test
 	public void exporterSuspension() throws Exception {
 		AtomicInteger failing = new AtomicInteger();
 		AtomicInteger healthy = new AtomicInteger();

@@ -104,19 +104,23 @@ public final class MetricsExportManager implements Runnable {
 	}
 
 	/**
-	 * Return true if the exporters list and file writer are identical.
+	 * Return true if the exporters called besides the client owned file writer are identical to
+	 * the given list, in order.
 	 */
 	public boolean sameExporters(List<MetricsExporter> list) {
-		if (list.size() != exporters.size()) {
-			return false;
-		}
+		int i = 0;
 
-		for (int i = 0; i < list.size(); i++) {
-			if (list.get(i) != exporters.get(i).exporter) {
+		for (ExporterState state : exporters) {
+			if (state.exporter == writer) {
+				continue;
+			}
+
+			if (i >= list.size() || list.get(i) != state.exporter) {
 				return false;
 			}
+			i++;
 		}
-		return true;
+		return i == list.size();
 	}
 
 	/**

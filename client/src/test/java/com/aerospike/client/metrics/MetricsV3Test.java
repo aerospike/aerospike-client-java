@@ -264,15 +264,48 @@ public class MetricsV3Test {
 	public void policyResolveExporter() {
 		MetricsPolicy p = new MetricsPolicy();
 		assertSame(MetricsExporterType.FILE, p.resolveExporter());
+		assertTrue(p.runsFileWriter());
+		assertTrue(p.registeredExportTargets().isEmpty());
 
+		// Omitted exporter: file writer plus registered exporters.
 		MetricsExporter e = snapshot -> {};
 		p.addExporter(e);
 		p.addExporter(e);
 		assertEquals(1, p.getExporters().size());
-		assertSame(MetricsExporterType.CUSTOM, p.resolveExporter());
+		assertSame(MetricsExporterType.FILE, p.resolveExporter());
+		assertTrue(p.runsFileWriter());
+		assertEquals(1, p.registeredExportTargets().size());
+
+		// Empty reportDir installs no file writer.
+		p.reportDir = "";
+		assertFalse(p.runsFileWriter());
+		assertEquals(1, p.registeredExportTargets().size());
+		p.reportDir = ".";
+
+		p.exporter = MetricsExporterType.FILE;
+		assertTrue(p.runsFileWriter());
+		assertTrue(p.registeredExportTargets().isEmpty());
+
+		p.exporter = MetricsExporterType.CUSTOM;
+		assertFalse(p.runsFileWriter());
+		assertEquals(1, p.registeredExportTargets().size());
 
 		p.exporter = MetricsExporterType.NONE;
 		assertSame(MetricsExporterType.NONE, p.resolveExporter());
+		assertFalse(p.runsFileWriter());
+		assertTrue(p.registeredExportTargets().isEmpty());
+	}
+
+	@Test
+	@SuppressWarnings("deprecation")
+	public void policyListenerExportsNothingByDefault() {
+		// Apps with a legacy listener do not start writing files or calling registered exporters.
+		MetricsPolicy p = new MetricsPolicy();
+		p.listener = new MetricsWriter(".");
+		p.addExporter(snapshot -> {});
+		assertSame(MetricsExporterType.NONE, p.resolveExporter());
+		assertFalse(p.runsFileWriter());
+		assertTrue(p.registeredExportTargets().isEmpty());
 	}
 
 	@Test
@@ -331,6 +364,10 @@ public class MetricsV3Test {
 		MetricsPolicy p = new MetricsPolicy(new MetricsPolicy(), config("metrics-v3-master-only"), false);
 		assertFalse(p.operationalEnabled);
 		assertFalse(p.usageEnabled);
+
+		// The current directory default is kept only for the legacy enable path.
+		assertEquals("", p.reportDir);
+		assertFalse(p.runsFileWriter());
 	}
 
 	@Test
@@ -342,6 +379,7 @@ public class MetricsV3Test {
 		assertEquals(8, p.latencyColumns);
 		assertEquals(3, p.latencyShift);
 		assertFalse(p.isMetricsRestartRequired());
+		assertEquals(".", p.reportDir);
 	}
 
 	@Test

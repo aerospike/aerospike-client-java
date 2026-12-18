@@ -66,12 +66,19 @@ public final class MetricsPolicy {
 	public MetricsListener listener;
 
 	/**
-	 * Directory path to write metrics log files when {@link #exporter} resolves to
-	 * {@link MetricsExporterType#FILE}. An empty reportDir installs no file writer.
+	 * Directory path to write metrics log files when {@link #exporter} is
+	 * {@link MetricsExporterType#FILE} or null. An empty reportDir installs no file writer.
+	 * <p>
+	 * The current directory default applies when metrics are enabled with
+	 * {@link com.aerospike.client.IAerospikeClient#enableMetrics(MetricsPolicy)} or the legacy
+	 * config file key {@code enable}. When the config file enables metrics with {@code enabled} and
+	 * does not set {@code report_dir}, no file is written.
 	 * <p>
 	 * Default: <current directory>
 	 */
-	public String reportDir = ".";
+	public String reportDir = DEFAULT_REPORT_DIR;
+
+	private static final String DEFAULT_REPORT_DIR = ".";
 
 	/**
 	 * Metrics file size soft limit in bytes for the metrics file writer.
@@ -113,8 +120,9 @@ public final class MetricsPolicy {
 	 * <li>{@link MetricsExporterType#FILE}: write metrics file to {@link #reportDir}.</li>
 	 * <li>{@link MetricsExporterType#CUSTOM}: call exporters registered with {@link #addExporter(MetricsExporter)}.</li>
 	 * </ul>
-	 * If null, the target is NONE when a legacy {@link #listener} is set, CUSTOM when exporters are
-	 * registered and FILE otherwise.
+	 * If null and a legacy {@link #listener} is set, metrics are not periodically exported. If null
+	 * otherwise, the built-in file writer runs when {@link #reportDir} is not empty, and exporters
+	 * registered with {@link #addExporter(MetricsExporter)} are also called.
 	 * <p>
 	 * Default: null
 	 */
@@ -267,8 +275,10 @@ public final class MetricsPolicy {
 			}
 		}
 
-		if (dynMC.reportDir != null) {
-			String dir = (dynMC.reportDir.value != null)? dynMC.reportDir.value : "";
+		if (dynMC.reportDir != null || (dynMC.enabled != null && DEFAULT_REPORT_DIR.equals(this.reportDir))) {
+			// The current directory default applies only to enableMetrics() and the legacy 'enable'
+			// key. A config that enables metrics with 'enabled' writes no file unless report_dir is set.
+			String dir = (dynMC.reportDir != null && dynMC.reportDir.value != null)? dynMC.reportDir.value : "";
 
 			if (! dir.equals(this.reportDir)) {
 				this.reportDir = dir;
@@ -435,22 +445,35 @@ public final class MetricsPolicy {
 	}
 
 	/**
-	 * Return the periodic export target after applying defaults.
+	 * Return the periodic export target after applying defaults. A null {@link #exporter} resolves
+	 * to NONE when a legacy {@link #listener} is set and FILE otherwise. When the exporter is null
+	 * and no listener is set, registered exporters are also called.
 	 */
 	@SuppressWarnings("deprecation")
 	public MetricsExporterType resolveExporter() {
 		if (exporter != null) {
 			return exporter;
 		}
+		return (listener != null)? MetricsExporterType.NONE : MetricsExporterType.FILE;
+	}
 
-		if (listener != null) {
-			return MetricsExporterType.NONE;
-		}
+	/**
+	 * Return true if periodic export runs the built-in file writer.
+	 */
+	public boolean runsFileWriter() {
+		return resolveExporter() == MetricsExporterType.FILE && reportDir != null && ! reportDir.isEmpty();
+	}
 
-		if (! exporters.isEmpty()) {
-			return MetricsExporterType.CUSTOM;
+	/**
+	 * Return the registered exporters that periodic export calls. Empty when the exporter is NONE
+	 * or FILE, or when the exporter is null and a legacy listener is set.
+	 */
+	@SuppressWarnings("deprecation")
+	public List<MetricsExporter> registeredExportTargets() {
+		if (exporter == MetricsExporterType.CUSTOM || (exporter == null && listener == null)) {
+			return getExporters();
 		}
-		return MetricsExporterType.FILE;
+		return Collections.emptyList();
 	}
 
 	/**
