@@ -50,6 +50,7 @@ import com.aerospike.client.Log;
 import com.aerospike.client.async.StubNodeServer;
 import com.aerospike.client.discovery.GuardedResolverProvider;
 import com.aerospike.client.policy.ClientPolicy;
+import com.aerospike.client.util.ClientThreads;
 
 /**
  * Tends driven one at a time from the test thread never leave two nodes with one name. The tend
@@ -79,6 +80,7 @@ public class DuplicateNodeTest {
 		}
 		Assume.assumeTrue("Neither 127.0.0.2 nor ::1 can be bound locally", canBind(second));
 
+		ClientThreads.awaitExit();
 		Log.setLevel(Log.Level.INFO);
 		Log.setCallback((level, message) -> {
 			if (level == Log.Level.INFO && message.startsWith("Move node ")) {
@@ -103,6 +105,7 @@ public class DuplicateNodeTest {
 			GuardedResolverProvider.unregister(hostname);
 		}
 		Log.setCallback(null);
+		ClientThreads.awaitExit();
 	}
 
 	@Test

@@ -41,6 +41,7 @@ import com.aerospike.client.discovery.DiscoveryExecutionMode;
 import com.aerospike.client.discovery.DnsSeedCandidateProvider;
 import com.aerospike.client.discovery.StubDnsServer;
 import com.aerospike.client.policy.ClientPolicy;
+import com.aerospike.client.util.ClientThreads;
 
 public class DnsSeedRefresherTest {
 	private static final Host[] INIT = new Host[] {new Host("10.0.0.1", 3000)};
@@ -51,6 +52,7 @@ public class DnsSeedRefresherTest {
 
 	@Before
 	public void setUp() throws Exception {
+		ClientThreads.awaitExit();
 		Log.setLevel(Log.Level.WARN);
 		Log.setCallback((level, message) -> {
 			if (level == Log.Level.WARN) {
@@ -66,6 +68,7 @@ public class DnsSeedRefresherTest {
 		dns.close();
 		Log.setCallback(null);
 		Log.setLevel(Log.Level.INFO);
+		ClientThreads.awaitExit();
 	}
 
 	private DnsSeedCandidateProvider provider(int timeout) {

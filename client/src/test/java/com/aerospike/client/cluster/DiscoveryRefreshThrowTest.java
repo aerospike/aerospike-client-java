@@ -50,6 +50,7 @@ import com.aerospike.client.discovery.DiscoveryExecutionMode;
 import com.aerospike.client.discovery.SeedCandidateContext;
 import com.aerospike.client.discovery.SeedCandidateProvider;
 import com.aerospike.client.policy.ClientPolicy;
+import com.aerospike.client.util.ClientThreads;
 
 public class DiscoveryRefreshThrowTest {
 	private static final String REFRESH_FAILED = "Seed candidate refresh failed: ";
@@ -107,6 +108,7 @@ public class DiscoveryRefreshThrowTest {
 			}
 		}
 
+		ClientThreads.awaitExit();
 		Log.setLevel(Log.Level.WARN);
 		Log.setCallback((level, message) -> {
 			if (level == Log.Level.WARN) {
@@ -127,6 +129,7 @@ public class DiscoveryRefreshThrowTest {
 		if (server != null) {
 			server.close();
 		}
+		ClientThreads.awaitExit();
 	}
 
 	@Test

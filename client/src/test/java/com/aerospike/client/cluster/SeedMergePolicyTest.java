@@ -40,6 +40,7 @@ import com.aerospike.client.discovery.DiscoveryExecutionMode;
 import com.aerospike.client.discovery.SeedMergePolicy;
 import com.aerospike.client.policy.ClientPolicy;
 import com.aerospike.client.policy.TlsPolicy;
+import com.aerospike.client.util.ClientThreads;
 
 public class SeedMergePolicyTest {
 	private static final Host S1 = new Host("10.0.0.1", 3000);
@@ -61,6 +62,7 @@ public class SeedMergePolicyTest {
 	@After
 	public void tearDown() {
 		Log.setLevel(Log.Level.INFO);
+		ClientThreads.awaitExit();
 	}
 
 	private SeedRefresher create(SeedMergePolicy mergePolicy, TestSeedProvider provider, Host[] staticSeeds) {

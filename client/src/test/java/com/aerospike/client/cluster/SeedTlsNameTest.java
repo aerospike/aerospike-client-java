@@ -37,6 +37,7 @@ import com.aerospike.client.Host;
 import com.aerospike.client.Log;
 import com.aerospike.client.async.StubNodeServer;
 import com.aerospike.client.policy.ClientPolicy;
+import com.aerospike.client.util.ClientThreads;
 
 /**
  * With TLS off, a seed's TLS name only aborts the seed loop when it is non-empty.
@@ -51,6 +52,7 @@ public class SeedTlsNameTest {
 
 	@Before
 	public void setUp() {
+		ClientThreads.awaitExit();
 		Log.setLevel(Log.Level.WARN);
 		Log.setCallback((level, message) -> {
 			if (message.startsWith("Seed ")) {
@@ -72,6 +74,7 @@ public class SeedTlsNameTest {
 		}
 		Log.setCallback(null);
 		Log.setLevel(Log.Level.INFO);
+		ClientThreads.awaitExit();
 	}
 
 	@Test
