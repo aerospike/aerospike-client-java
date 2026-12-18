@@ -52,6 +52,7 @@ import com.aerospike.client.command.Buffer;
 import com.aerospike.client.discovery.AddressTranslator;
 import com.aerospike.client.discovery.Endpoint;
 import com.aerospike.client.policy.ClientPolicy;
+import com.aerospike.client.util.ClientThreads;
 
 public class ClusterViewChangeTest {
 	private final Map<String,String> view = new ConcurrentHashMap<>();
@@ -82,6 +83,7 @@ public class ClusterViewChangeTest {
 
 	@Before
 	public void setUp() {
+		ClientThreads.awaitExit();
 		Log.setLevel(Log.Level.WARN);
 		Log.setCallback((level, message) -> {
 			if (level == Log.Level.WARN) {
@@ -102,6 +104,7 @@ public class ClusterViewChangeTest {
 		for (FakeNode server : servers.values()) {
 			server.close();
 		}
+		ClientThreads.awaitExit();
 	}
 
 	@Test

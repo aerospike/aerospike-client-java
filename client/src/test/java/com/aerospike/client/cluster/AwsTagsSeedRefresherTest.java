@@ -43,6 +43,7 @@ import com.aerospike.client.discovery.DiscoveryExecutionMode;
 import com.aerospike.client.discovery.StubAwsServer;
 import com.aerospike.client.discovery.StubAwsServer.Reply;
 import com.aerospike.client.policy.ClientPolicy;
+import com.aerospike.client.util.ClientThreads;
 
 public class AwsTagsSeedRefresherTest {
 	private static final Host[] INIT = new Host[] {new Host("10.0.0.1", 3000)};
@@ -54,6 +55,7 @@ public class AwsTagsSeedRefresherTest {
 
 	@Before
 	public void setUp() throws Exception {
+		ClientThreads.awaitExit();
 		Log.setLevel(Log.Level.WARN);
 		Log.setCallback((level, message) -> {
 			if (level == Log.Level.WARN || level == Log.Level.ERROR) {
@@ -69,6 +71,7 @@ public class AwsTagsSeedRefresherTest {
 		stub.close();
 		Log.setCallback(null);
 		Log.setLevel(Log.Level.INFO);
+		ClientThreads.awaitExit();
 	}
 
 	private AwsEc2TagSeedCandidateProvider provider(int timeout, String endpoint) {

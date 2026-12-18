@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
+import org.junit.After;
 import org.junit.Test;
 
 import com.aerospike.client.AerospikeClient;
@@ -32,6 +33,7 @@ import com.aerospike.client.AerospikeException;
 import com.aerospike.client.Host;
 import com.aerospike.client.discovery.DiscoveryExecutionMode;
 import com.aerospike.client.policy.ClientPolicy;
+import com.aerospike.client.util.ClientThreads;
 
 public class SeedProviderCloseTest {
 	private static final Host DEAD_SEED = new Host("127.0.0.1", 1);
@@ -42,6 +44,11 @@ public class SeedProviderCloseTest {
 	};
 	private static final Consumer<ClientPolicy> NOT_CONNECTED = policy -> policy.failIfNotConnected = true;
 	private static final Consumer<ClientPolicy> SINGLE_NODE = policy -> policy.forceSingleNode = true;
+
+	@After
+	public void awaitClientThreads() {
+		ClientThreads.awaitExit();
+	}
 
 	@Test
 	public void tendModeClosesProviderOnceWhenConstructionFails() throws Exception {
