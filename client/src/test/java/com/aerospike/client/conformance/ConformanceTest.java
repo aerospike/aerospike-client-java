@@ -52,6 +52,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -85,6 +86,7 @@ import com.aerospike.client.discovery.StaticMapAddressTranslator;
 import com.aerospike.client.discovery.TranslationMissMode;
 import com.aerospike.client.policy.ClientPolicy;
 import com.aerospike.client.policy.TlsPolicy;
+import com.aerospike.client.util.ClientThreads;
 
 /**
  * Run the shared L1 conformance fixtures against the client and compare each row's result with
@@ -122,6 +124,11 @@ public class ConformanceTest {
 	private static Process fixtureServer;
 	private static int fixtureDnsPort;
 	private static int fixtureHttpPort;
+
+	@After
+	public void awaitClientThreads() {
+		ClientThreads.awaitExit();
+	}
 
 	@Parameters(name = "{0}")
 	public static Collection<Object[]> data() throws Exception {

@@ -43,6 +43,7 @@ import com.aerospike.client.command.SyncCommand;
 import com.aerospike.client.metrics.LatencyType;
 import com.aerospike.client.policy.ClientPolicy;
 import com.aerospike.client.policy.Policy;
+import com.aerospike.client.util.ClientThreads;
 import com.aerospike.client.util.Version;
 
 /**
@@ -90,6 +91,7 @@ public class StaleConnectionRetryTest {
 		if (peer != null) {
 			peer.close();
 		}
+		ClientThreads.awaitExit();
 	}
 
 	@Test

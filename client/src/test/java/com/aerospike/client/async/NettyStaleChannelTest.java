@@ -50,6 +50,7 @@ import com.aerospike.client.listener.WriteListener;
 import com.aerospike.client.policy.ClientPolicy;
 import com.aerospike.client.policy.Policy;
 import com.aerospike.client.policy.WritePolicy;
+import com.aerospike.client.util.ClientThreads;
 
 import io.netty.channel.EventLoopGroup;
 import io.netty.channel.MultiThreadIoEventLoopGroup;
@@ -135,6 +136,7 @@ public class NettyStaleChannelTest {
 		if (server != null) {
 			server.close();
 		}
+		ClientThreads.awaitExit();
 	}
 
 	@Test

@@ -23,11 +23,13 @@ import static org.junit.Assert.assertTrue;
 import java.lang.reflect.Field;
 import java.util.concurrent.TimeUnit;
 
+import org.junit.After;
 import org.junit.Test;
 
 import com.aerospike.client.AerospikeClient;
 import com.aerospike.client.Host;
 import com.aerospike.client.policy.ClientPolicy;
+import com.aerospike.client.util.ClientThreads;
 
 /**
  * U-12: idle connections are reaped under the AWS NLB idle timeout of 350 seconds, by default and,
@@ -55,6 +57,11 @@ public class IdleReapTest {
 		pool.total.set(2);
 		assertEquals(0, pool.excess());
 		return pool;
+	}
+
+	@After
+	public void awaitClientThreads() {
+		ClientThreads.awaitExit();
 	}
 
 	@Test

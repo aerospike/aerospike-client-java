@@ -54,6 +54,7 @@ import com.aerospike.client.discovery.AddressTranslator;
 import com.aerospike.client.discovery.Endpoint;
 import com.aerospike.client.discovery.PassThroughAddressTranslator;
 import com.aerospike.client.policy.ClientPolicy;
+import com.aerospike.client.util.ClientThreads;
 import com.aerospike.client.util.Version;
 
 public class TranslationCollisionTest {
@@ -90,6 +91,7 @@ public class TranslationCollisionTest {
 	@Before
 	public void setUp() {
 		testThread = Thread.currentThread();
+		ClientThreads.awaitExit();
 		Log.setLevel(Log.Level.INFO);
 		Log.setCallback((level, message) -> {
 			if (Thread.currentThread() == testThread) {
@@ -116,6 +118,7 @@ public class TranslationCollisionTest {
 		for (FakeNode server : servers) {
 			server.close();
 		}
+		ClientThreads.awaitExit();
 	}
 
 	@Test

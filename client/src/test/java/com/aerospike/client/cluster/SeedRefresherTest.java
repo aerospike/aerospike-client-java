@@ -36,6 +36,7 @@ import com.aerospike.client.Host;
 import com.aerospike.client.Log;
 import com.aerospike.client.discovery.DiscoveryExecutionMode;
 import com.aerospike.client.policy.ClientPolicy;
+import com.aerospike.client.util.ClientThreads;
 
 public class SeedRefresherTest {
 	private static final Host[] INIT = new Host[] {new Host("10.0.0.1", 3000)};
@@ -49,6 +50,7 @@ public class SeedRefresherTest {
 
 	@Before
 	public void setUp() {
+		ClientThreads.awaitExit();
 		Log.setLevel(Log.Level.WARN);
 		Log.setCallback((level, message) -> {
 			synchronized (warnings) {
