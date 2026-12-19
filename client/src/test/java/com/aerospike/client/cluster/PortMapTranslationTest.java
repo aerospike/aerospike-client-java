@@ -47,6 +47,7 @@ import com.aerospike.client.discovery.Endpoint.SourceList;
 import com.aerospike.client.discovery.PortMapAddressTranslator;
 import com.aerospike.client.discovery.TranslationMissMode;
 import com.aerospike.client.policy.ClientPolicy;
+import com.aerospike.client.util.ClientThreads;
 import com.aerospike.client.util.Version;
 
 public class PortMapTranslationTest {
@@ -59,6 +60,7 @@ public class PortMapTranslationTest {
 	@Before
 	public void setUp() {
 		testThread = Thread.currentThread();
+		ClientThreads.awaitExit();
 		Log.setLevel(Log.Level.WARN);
 		Log.setCallback((level, message) -> {
 			if (level == Log.Level.WARN && Thread.currentThread() == testThread) {
@@ -85,6 +87,7 @@ public class PortMapTranslationTest {
 		for (FakeNode server : servers) {
 			server.close();
 		}
+		ClientThreads.awaitExit();
 	}
 
 	@Test

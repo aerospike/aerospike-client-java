@@ -56,6 +56,7 @@ import com.aerospike.client.async.StubNodeServer;
 import com.aerospike.client.discovery.GuardedResolverProvider;
 import com.aerospike.client.policy.ClientPolicy;
 import com.aerospike.client.policy.TlsPolicy;
+import com.aerospike.client.util.ClientThreads;
 
 /**
  * Seed and peer validation of a host name that resolves to several addresses starts a connect to one
@@ -99,6 +100,7 @@ public class StaggeredConnectTest {
 		for (String hostname : hostnames) {
 			GuardedResolverProvider.unregister(hostname);
 		}
+		ClientThreads.awaitExit();
 	}
 
 	@Test

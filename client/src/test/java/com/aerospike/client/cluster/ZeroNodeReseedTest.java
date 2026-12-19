@@ -36,6 +36,7 @@ import com.aerospike.client.Host;
 import com.aerospike.client.Log;
 import com.aerospike.client.discovery.DiscoveryExecutionMode;
 import com.aerospike.client.policy.ClientPolicy;
+import com.aerospike.client.util.ClientThreads;
 
 public class ZeroNodeReseedTest {
 	private static final Host DEAD_SEED = new Host("127.0.0.1", 1);
@@ -45,6 +46,7 @@ public class ZeroNodeReseedTest {
 
 	@Before
 	public void setUp() {
+		ClientThreads.awaitExit();
 		Log.setLevel(Log.Level.WARN);
 		Log.setCallback((level, message) -> {
 			if (level == Log.Level.WARN && message.startsWith(SEED_PREFIX)) {
@@ -58,6 +60,7 @@ public class ZeroNodeReseedTest {
 	public void tearDown() {
 		Log.setCallback(null);
 		Log.setLevel(Log.Level.INFO);
+		ClientThreads.awaitExit();
 	}
 
 	private void event(String event) {

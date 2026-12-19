@@ -45,6 +45,7 @@ import com.aerospike.client.Log;
 import com.aerospike.client.discovery.AwsEc2TagSeedCandidateProvider.Credentials;
 import com.aerospike.client.discovery.StubAwsServer.Reply;
 import com.aerospike.client.discovery.StubAwsServer.Request;
+import com.aerospike.client.util.ClientThreads;
 
 /**
  * Each credential source of the AWS credential chain against {@link StubAwsServer}, chain order,
@@ -66,6 +67,7 @@ public class AwsCredentialChainTest {
 		env = new TestAwsEnvironment(stub.url());
 		dir = Files.createTempDirectory("aws-chain");
 		env.home = dir.toString();
+		ClientThreads.awaitExit();
 		Log.setLevel(Log.Level.INFO);
 		Log.setCallback((level, message) -> messages.add(level + " " + message));
 	}

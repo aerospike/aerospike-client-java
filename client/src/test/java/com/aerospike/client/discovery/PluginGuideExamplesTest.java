@@ -34,6 +34,7 @@ import org.junit.Test;
 import com.aerospike.client.AerospikeClient;
 import com.aerospike.client.Host;
 import com.aerospike.client.policy.ClientPolicy;
+import com.aerospike.client.util.ClientThreads;
 
 public class PluginGuideExamplesTest {
 	private static final String CONFIG_SYS_PROP = "AEROSPIKE_CLIENT_CONFIG_SYS_PROP";
@@ -108,6 +109,7 @@ public class PluginGuideExamplesTest {
 	@After
 	public void reset() {
 		System.clearProperty(CONFIG_SYS_PROP);
+		ClientThreads.awaitExit();
 	}
 
 	@Test

@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.junit.After;
 import org.junit.Test;
 
 import com.aerospike.client.AerospikeClient;
@@ -35,6 +36,7 @@ import com.aerospike.client.configuration.YamlConfigProvider;
 import com.aerospike.client.discovery.StaticMapAddressTranslator;
 import com.aerospike.client.discovery.TranslationMissMode;
 import com.aerospike.client.policy.ClientPolicy;
+import com.aerospike.client.util.ClientThreads;
 
 public class DefaultTranslationTest {
 	private static final Host DEAD_SEED = new Host("127.0.0.1", 1);
@@ -52,6 +54,11 @@ public class DefaultTranslationTest {
 		policy.failIfNotConnected = false;
 		policy.timeout = 100;
 		return policy;
+	}
+
+	@After
+	public void awaitClientThreads() {
+		ClientThreads.awaitExit();
 	}
 
 	/**

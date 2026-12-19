@@ -50,6 +50,7 @@ import com.aerospike.client.Log;
 import com.aerospike.client.async.StubNodeServer;
 import com.aerospike.client.discovery.GuardedResolverProvider;
 import com.aerospike.client.policy.ClientPolicy;
+import com.aerospike.client.util.ClientThreads;
 
 /**
  * A node on a hostname moves to another address of the hostname once it has failed three tends in a
@@ -95,6 +96,7 @@ public class HostnameAddressMoveTest {
 		}
 		Assume.assumeTrue("Neither 127.0.0.2 nor ::1 can be bound locally", canBind(second));
 
+		ClientThreads.awaitExit();
 		Log.setLevel(Log.Level.INFO);
 		Log.setCallback((level, message) -> {
 			if (level == Log.Level.INFO && message.startsWith("Move node ")) {
@@ -137,6 +139,7 @@ public class HostnameAddressMoveTest {
 			GuardedResolverProvider.unregister(hostname);
 		}
 		Log.setCallback(null);
+		ClientThreads.awaitExit();
 	}
 
 	@Test
