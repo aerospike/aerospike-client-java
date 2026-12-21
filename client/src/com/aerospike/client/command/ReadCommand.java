@@ -59,6 +59,8 @@ public class ReadCommand extends SyncReadCommand {
 	protected void parseResult(Node node, Connection conn) throws IOException {
 		RecordParser rp = new RecordParser(conn, dataBuffer, socketTimeout, policy.totalTimeout, deadline);
 		rp.parseFields(policy.txn, key, false);
+		rpcBytesIn += rp.bytesIn;
+
 		if (node.areMetricsEnabled()) {
 			node.addBytesIn(namespace, rp.bytesIn);
 		}

@@ -640,6 +640,7 @@ public final class Batch {
 		) {
 			super(cluster, batchPolicy, batch.node, isOperation);
 			this.batch = batch;
+			this.namespace = batch.namespace;
 			this.batchPolicy = batchPolicy;
 			this.status = status;
 		}
@@ -750,8 +751,10 @@ public final class Batch {
 					command.iteration = iteration;
 					command.commandSentCounter = commandSentCounter;
 					command.deadline = deadline;
+					command.metricsCall = metricsCall;
 
 					cluster.addRetry();
+					getMetricsCall().addRetry();
 					es.execute(command);
 				}
 			}

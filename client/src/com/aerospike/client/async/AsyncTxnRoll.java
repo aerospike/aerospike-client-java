@@ -189,6 +189,7 @@ public final class AsyncTxnRoll {
 					executor, bn, verifyPolicy, keys, versions, records);
 			}
 		}
+		executor.userCall = false;
 		executor.execute(commands);
 	}
 
@@ -311,6 +312,7 @@ public final class AsyncTxnRoll {
 					executor, bn, rollPolicy, txn, keys, records, attr);
 			}
 		}
+		executor.userCall = false;
 		executor.execute(commands);
 	}
 

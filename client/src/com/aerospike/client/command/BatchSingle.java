@@ -98,6 +98,8 @@ public final class BatchSingle {
 			if (rp.resultCode == ResultCode.OK) {
 				records[index] = rp.parseRecord(isOperation);
 			}
+			rpcBytesIn += rp.bytesIn;
+
 			if (node.areMetricsEnabled()) {
 				node.addBytesIn(namespace, rp.bytesIn);
 			}
@@ -137,6 +139,8 @@ public final class BatchSingle {
 			if (rp.resultCode == 0) {
 				records[index] = new Record(null, rp.generation, rp.expiration);
 			}
+			rpcBytesIn += rp.bytesIn;
+
 			if (node.areMetricsEnabled()) {
 				node.addBytesIn(namespace, rp.bytesIn);
 			}
@@ -166,6 +170,8 @@ public final class BatchSingle {
 		protected void parseResult(Node node, Connection conn) throws IOException {
 			RecordParser rp = new RecordParser(conn, dataBuffer, socketTimeout, policy.totalTimeout, deadline);
 			rp.parseFields(policy.txn, key, false);
+			rpcBytesIn += rp.bytesIn;
+
 			if (node.areMetricsEnabled()) {
 				node.addBytesIn(namespace, rp.bytesIn);
 			}
@@ -210,6 +216,8 @@ public final class BatchSingle {
 		protected void parseResult(Node node, Connection conn) throws IOException {
 			RecordParser rp = new RecordParser(conn, dataBuffer, socketTimeout, policy.totalTimeout, deadline);
 			rp.parseFields(policy.txn, key, false);
+			rpcBytesIn += rp.bytesIn;
+
 			if (node.areMetricsEnabled()) {
 				node.addBytesIn(namespace, rp.bytesIn);
 			}
@@ -246,6 +254,8 @@ public final class BatchSingle {
 		protected void parseResult(Node node, Connection conn) throws IOException {
 			RecordParser rp = new RecordParser(conn, dataBuffer, socketTimeout, policy.totalTimeout, deadline);
 			rp.parseFields(policy.txn, key, record.hasWrite);
+			rpcBytesIn += rp.bytesIn;
+
 			if (node.areMetricsEnabled()) {
 				node.addBytesIn(namespace, rp.bytesIn);
 			}
@@ -294,6 +304,8 @@ public final class BatchSingle {
 		protected void parseResult(Node node, Connection conn) throws IOException {
 			RecordParser rp = new RecordParser(conn, dataBuffer, socketTimeout, policy.totalTimeout, deadline);
 			rp.parseFields(policy.txn, key, true);
+
+			rpcBytesIn += rp.bytesIn;
 
 			if (node.areMetricsEnabled()) {
 				node.addBytesIn(namespace, rp.bytesIn);
@@ -353,6 +365,8 @@ public final class BatchSingle {
 		protected void parseResult(Node node, Connection conn) throws IOException {
 			RecordParser rp = new RecordParser(conn, dataBuffer, socketTimeout, policy.totalTimeout, deadline);
 			rp.parseFields(policy.txn, key, true);
+			rpcBytesIn += rp.bytesIn;
+
 			if (node.areMetricsEnabled()) {
 				node.addBytesIn(namespace, rp.bytesIn);
 			}
@@ -415,6 +429,8 @@ public final class BatchSingle {
 		@Override
 		protected void parseResult(Node node, Connection conn) throws IOException {
 			RecordParser rp = new RecordParser(conn, dataBuffer, socketTimeout, policy.totalTimeout, deadline);
+			rpcBytesIn += rp.bytesIn;
+
 			if (node.areMetricsEnabled()) {
 				node.addBytesIn(namespace, rp.bytesIn);
 			}
@@ -456,6 +472,8 @@ public final class BatchSingle {
 		@Override
 		protected void parseResult(Node node, Connection conn) throws IOException {
 			RecordParser rp = new RecordParser(conn, dataBuffer, socketTimeout, policy.totalTimeout, deadline);
+			rpcBytesIn += rp.bytesIn;
+
 			if (node.areMetricsEnabled()) {
 				node.addBytesIn(namespace, rp.bytesIn);
 			}

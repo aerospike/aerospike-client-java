@@ -24,6 +24,7 @@ import com.aerospike.client.cluster.Connection;
 import com.aerospike.client.cluster.Node;
 import com.aerospike.client.cluster.Partition;
 import com.aerospike.client.metrics.LatencyType;
+import com.aerospike.client.metrics.MetricsCall;
 import com.aerospike.client.policy.WritePolicy;
 
 public abstract class SyncWriteCommand extends SyncCommand {
@@ -50,6 +51,21 @@ public abstract class SyncWriteCommand extends SyncCommand {
 	}
 
 	@Override
+	protected MetricsCall beginMetricsCall() {
+		return isUserCall()?
+			MetricsCall.begin(cluster, LatencyType.WRITE, MetricsCall.ApiMode.BLOCKING, MetricsCall.Shape.POINT,
+				policy.filterExp) :
+			MetricsCall.NONE;
+	}
+
+	/**
+	 * Return false for internal transaction monitor commands that are not user API calls.
+	 */
+	protected boolean isUserCall() {
+		return true;
+	}
+
+	@Override
 	protected LatencyType getLatencyType() {
 		return LatencyType.WRITE;
 	}
@@ -70,6 +86,8 @@ public abstract class SyncWriteCommand extends SyncCommand {
 	protected int parseHeader(Node node, Connection conn) throws IOException {
 		RecordParser rp = new RecordParser(conn, dataBuffer, socketTimeout, policy.totalTimeout, deadline);
 		rp.parseFields(policy.txn, key, true);
+		rpcBytesIn += rp.bytesIn;
+
 		if (node.areMetricsEnabled()) {
 			node.addBytesIn(namespace, rp.bytesIn);
 		}

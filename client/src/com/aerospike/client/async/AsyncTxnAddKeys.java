@@ -67,4 +67,9 @@ public final class AsyncTxnAddKeys extends AsyncWriteBase {
 			listener.onFailure(e);
 		}
 	}
+
+	@Override
+	boolean isUserCall() {
+		return false;
+	}
 }

@@ -21,6 +21,7 @@ import com.aerospike.client.cluster.Cluster;
 import com.aerospike.client.cluster.Node;
 import com.aerospike.client.cluster.Partition;
 import com.aerospike.client.metrics.LatencyType;
+import com.aerospike.client.metrics.MetricsCall;
 import com.aerospike.client.policy.Policy;
 
 public abstract class SyncReadCommand extends SyncCommand {
@@ -37,6 +38,12 @@ public abstract class SyncReadCommand extends SyncCommand {
 	@Override
 	protected Node getNode() {
 		return partition.getNodeRead(cluster);
+	}
+
+	@Override
+	protected MetricsCall beginMetricsCall() {
+		return MetricsCall.begin(cluster, LatencyType.READ, MetricsCall.ApiMode.BLOCKING, MetricsCall.Shape.POINT,
+			policy.filterExp);
 	}
 
 	@Override
