@@ -21,7 +21,11 @@ import com.aerospike.client.cluster.Node;
 
 /**
  * Client metrics listener.
+ *
+ * @deprecated Use {@link MetricsExporter} with {@link MetricsPolicy#addExporter(MetricsExporter)}.
+ * MetricsListener will be removed in the next major release.
  */
+@Deprecated
 public interface MetricsListener {
 	/**
 	 * Periodic extended metrics has been enabled for the given cluster.
