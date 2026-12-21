@@ -1024,6 +1024,7 @@ public class Node implements Closeable {
 			if (token != null) {
 				try {
 					if (! AdminCommand.authenticate(cluster, conn, token)) {
+						addAuthFailure();
 						throw new AerospikeException("Authentication failed");
 					}
 				}
@@ -1043,21 +1044,26 @@ public class Node implements Closeable {
 	private Connection createConnection(Pool pool, int timeout) {
 		// Create sync connection.
 		Connection conn;
+		long begin = System.nanoTime();
 
-		if (cluster.metricsEnabled && metrics != null) {
-			long begin = System.nanoTime();
-
+		try {
 			conn = (cluster.tlsPolicy != null && !cluster.tlsPolicy.forLoginOnly) ?
 				new Connection(cluster.tlsPolicy, host.tlsName, address, timeout, this, pool) :
 				new Connection(address, timeout, this, pool);
-
-			long elapsed = System.nanoTime() - begin;
-			metrics.addLatency(null, LatencyType.CONN, elapsed);
 		}
-		else {
-			conn = (cluster.tlsPolicy != null && !cluster.tlsPolicy.forLoginOnly) ?
-				new Connection(cluster.tlsPolicy, host.tlsName, address, timeout, this, pool) :
-				new Connection(address, timeout, this, pool);
+		catch (RuntimeException | Error e) {
+			addOpenFailure(e);
+			throw e;
+		}
+
+		long elapsed = System.nanoTime() - begin;
+
+		if (cluster.isOperationalMetricsEnabled()) {
+			NodeMetrics m = metrics;
+
+			if (m != null) {
+				m.addLatency(null, LatencyType.CONN, elapsed);
+			}
 		}
 
 		connsOpened.getAndIncrement();
@@ -1191,6 +1197,7 @@ public class Node implements Closeable {
 					if (token != null) {
 						try {
 							if (! AdminCommand.authenticate(cluster, conn, token)) {
+								addAuthFailure();
 								signalLogin();
 								throw new AerospikeException("Authentication failed");
 							}
@@ -1270,6 +1277,7 @@ public class Node implements Closeable {
 				pool = connectionPools[queueIndex];
 			}
 		}
+		addPoolExhausted();
 		throw new AerospikeException.Connection(ResultCode.NO_MORE_CONNECTIONS,
 				"Node " + this + " max connections " + cluster.maxConnsPerNode + " would be exceeded.");
 	}
@@ -1281,7 +1289,11 @@ public class Node implements Closeable {
 	 */
 	public final void putConnection(Connection conn) {
 		if (! active || ! conn.pool.offer(conn)) {
-			closeConnection(conn);
+			addClose(active ? NodeMetrics.CloseReason.POOL_SHRINK : NodeMetrics.CloseReason.NODE_REMOVED, 1);
+			conn.pool.total.getAndDecrement();
+			connsClosed.getAndIncrement();
+			incrErrorRate();
+			conn.close();
 		}
 	}
 
@@ -1326,6 +1338,7 @@ public class Node implements Closeable {
 	 * Close any connection on error.
 	 */
 	public final void closeConnectionOnError(Connection conn) {
+		addClose(NodeMetrics.CloseReason.ERROR, 1);
 		connsClosed.getAndIncrement();
 		incrErrorRate();
 		conn.close();
@@ -1335,6 +1348,7 @@ public class Node implements Closeable {
 	 * Close connection without incrementing error count.
 	 */
 	public final void closeIdleConnection(Connection conn) {
+		addClose(NodeMetrics.CloseReason.IDLE, 1);
 		connsClosed.getAndIncrement();
 		conn.close();
 	}
@@ -1392,6 +1406,7 @@ public class Node implements Closeable {
 			return null;
 		}
 
+		addPoolExhausted();
 		throw new AerospikeException.Connection(ResultCode.NO_MORE_CONNECTIONS,
 			"Max async conns reached: " + this + ',' + index + ',' + pool.total +
 			',' + pool.queue.size() + ',' + pool.maxSize);
@@ -1416,6 +1431,7 @@ public class Node implements Closeable {
 		AsyncPool pool = asyncConnectionPools[index];
 
 		if (! pool.addFirst(conn)) {
+			addClose(NodeMetrics.CloseReason.POOL_SHRINK, 1);
 			// This should not happen since connection slots are reserved in advance
 			// and total connections should never exceed maxSize. If it does happen,
 			// it's highly likely that total count was decremented twice for the same
@@ -1438,6 +1454,7 @@ public class Node implements Closeable {
 	 * Close async connection on error.
 	 */
 	public final void closeAsyncConnection(AsyncConnection conn, int index) {
+		addClose(NodeMetrics.CloseReason.ERROR, 1);
 		incrErrorRate();
 		asyncConnectionPools[index].connectionClosed();
 		conn.close();
@@ -1447,6 +1464,7 @@ public class Node implements Closeable {
 	 * Close async connection without incrementing error count.
 	 */
 	public final void closeAsyncIdleConnection(AsyncConnection conn, int index) {
+		addClose(NodeMetrics.CloseReason.IDLE, 1);
 		asyncConnectionPools[index].connectionClosed();
 		conn.close();
 	}
@@ -1489,6 +1507,7 @@ public class Node implements Closeable {
 
 			// Pop connection from queue.
 			queue.pollLast();
+			addClose(NodeMetrics.CloseReason.IDLE, 1);
 			pool.connectionClosed();
 			conn.close();
 			count--;
@@ -1527,6 +1546,83 @@ public class Node implements Closeable {
 
 	public final void enableMetrics(MetricsPolicy policy) {
 		metrics = new NodeMetrics(policy);
+	}
+
+	/**
+	 * Set metrics collector. Used when a departed node rejoins so counters continue.
+	 */
+	/**
+	 * Return node metrics when operational metrics are enabled, otherwise null.
+	 */
+	private NodeMetrics operationalMetrics() {
+		NodeMetrics m = metrics;
+		return (m != null && cluster.isOperationalMetricsEnabled()) ? m : null;
+	}
+
+	private void addOpenFailure(Throwable e) {
+		NodeMetrics m = operationalMetrics();
+
+		if (m != null) {
+			m.addOpenFailure(isTlsFailure(e) ? NodeMetrics.ConnectionFailure.TLS : NodeMetrics.ConnectionFailure.OPEN);
+		}
+	}
+
+	private void addAuthFailure() {
+		NodeMetrics m = operationalMetrics();
+
+		if (m != null) {
+			m.addOpenFailure(NodeMetrics.ConnectionFailure.AUTH);
+		}
+	}
+
+	private void addPoolExhausted() {
+		NodeMetrics m = operationalMetrics();
+
+		if (m != null) {
+			m.addPoolExhausted();
+		}
+	}
+
+	private void addClose(NodeMetrics.CloseReason reason, int count) {
+		NodeMetrics m = operationalMetrics();
+
+		if (m != null) {
+			for (int i = 0; i < count; i++) {
+				m.addClose(reason);
+			}
+		}
+	}
+
+	private static boolean isTlsFailure(Throwable e) {
+		for (Throwable t = e; t != null; t = t.getCause()) {
+			if (t instanceof javax.net.ssl.SSLException) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Record async connection open failure. For internal use only.
+	 */
+	public final void addAsyncOpenFailure(Throwable e, boolean auth) {
+		if (auth) {
+			addAuthFailure();
+		}
+		else {
+			addOpenFailure(e);
+		}
+	}
+
+	public final void setMetrics(NodeMetrics metrics) {
+		this.metrics = metrics;
+	}
+
+	/**
+	 * Return current error count in the circuit breaker window.
+	 */
+	public final int getErrorRate() {
+		return errorRateCount.get();
 	}
 
 	public final NodeMetrics getMetrics() {
@@ -1856,6 +1952,7 @@ public class Node implements Closeable {
 	 */
 	public final void closeAsyncConnections(int index) {
 		AsyncPool pool = asyncConnectionPools[index];
+		addClose(NodeMetrics.CloseReason.NODE_REMOVED, pool.queue.size());
 		pool.closeConnections();
 	}
 
@@ -1873,6 +1970,7 @@ public class Node implements Closeable {
 		// Close synchronous connections.
 		for (Pool pool : connectionPools) {
 			while ((conn = pool.poll()) != null) {
+				addClose(NodeMetrics.CloseReason.NODE_REMOVED, 1);
 				conn.close();
 			}
 		}

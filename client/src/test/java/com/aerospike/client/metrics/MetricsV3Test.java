@@ -96,6 +96,40 @@ public class MetricsV3Test {
 	//-------------------------------------------------------
 
 	@Test
+	public void samplerAlwaysAndNever() {
+		MetricsPolicy policy = new MetricsPolicy();
+		MetricsCollector c = new MetricsCollector(policy);
+
+		c.setSampler(new MetricsSampler(1, 1));
+		for (int i = 0; i < 1000; i++) {
+			assertTrue(c.sample());
+		}
+
+		c.setSampler(new MetricsSampler(10, 0));
+		for (int i = 0; i < 1000; i++) {
+			assertFalse(c.sample());
+		}
+	}
+
+	@Test
+	public void samplerRate() {
+		MetricsCollector c = new MetricsCollector(new MetricsPolicy());
+		c.setSampler(new MetricsSampler(4, 1));
+
+		int hits = 0;
+		int n = 100_000;
+
+		for (int i = 0; i < n; i++) {
+			if (c.sample()) {
+				hits++;
+			}
+		}
+
+		// Expected 25%. Allow wide margin to avoid flaky failures.
+		assertTrue("hits=" + hits, hits > n * 0.22 && hits < n * 0.28);
+	}
+
+	@Test
 	public void samplerValidate() {
 		new MetricsSampler(1, 1).validate();
 		new MetricsSampler(100, 0).validate();
@@ -150,6 +184,62 @@ public class MetricsV3Test {
 		assertSame(MetricsFailure.ERROR, MetricsFailure.classify(ResultCode.CLIENT_ERROR, false));
 	}
 
+	//-------------------------------------------------------
+	// Departed nodes
+	//-------------------------------------------------------
+
+	@Test
+	public void departedNodesDeliveryAndDrain() {
+		DepartedNodes d = new DepartedNodes();
+		assertEquals(0, d.lastSeq());
+
+		d.add("B", node("B"), null);
+		d.add("A", node("A"), null);
+		assertEquals(2, d.lastSeq());
+
+		List<NodeMetricsSnapshot> all = d.list();
+		assertEquals(2, all.size());
+		assertEquals("A", all.get(0).name);
+		assertEquals("B", all.get(1).name);
+
+		// Exporter that already received seq 1 only gets seq 2.
+		List<NodeMetricsSnapshot> rest = d.list(1, d.lastSeq());
+		assertEquals(1, rest.size());
+		assertEquals("A", rest.get(0).name);
+
+		d.drain(1);
+		assertEquals(1, d.list().size());
+		d.drain(2);
+		assertTrue(d.list().isEmpty());
+	}
+
+	@Test
+	public void departedNodesCap() {
+		DepartedNodes d = new DepartedNodes();
+
+		for (int i = 0; i < DepartedNodes.MAX_SIZE; i++) {
+			d.add("N" + i, node("N" + i), null);
+		}
+		assertFalse(d.isTruncated());
+
+		d.add("X", node("X"), null);
+		assertTrue(d.isTruncated());
+		assertEquals(DepartedNodes.MAX_SIZE, d.list().size());
+
+		d.drain(d.lastSeq());
+		assertFalse(d.isTruncated());
+	}
+
+	@Test
+	public void departedNodeRejoin() {
+		DepartedNodes d = new DepartedNodes();
+		NodeMetrics metrics = new NodeMetrics(new MetricsPolicy());
+
+		d.add("A", node("A"), metrics);
+		assertSame(metrics, d.rejoin("A"));
+		assertNull(d.rejoin("A"));
+		assertTrue(d.list().isEmpty());
+	}
 
 	private static NodeMetricsSnapshot node(String name) {
 		return new NodeMetricsSnapshot(name, "127.0.0.1", 3000, 0, null, null, null,
@@ -201,6 +291,18 @@ public class MetricsV3Test {
 		assertEquals(1, p.registeredExportTargets().size());
 
 		p.exporter = MetricsExporterType.NONE;
+		assertSame(MetricsExporterType.NONE, p.resolveExporter());
+		assertFalse(p.runsFileWriter());
+		assertTrue(p.registeredExportTargets().isEmpty());
+	}
+
+	@Test
+	@SuppressWarnings("deprecation")
+	public void policyListenerExportsNothingByDefault() {
+		// Apps with a legacy listener do not start writing files or calling registered exporters.
+		MetricsPolicy p = new MetricsPolicy();
+		p.listener = new MetricsWriter(".");
+		p.addExporter(snapshot -> {});
 		assertSame(MetricsExporterType.NONE, p.resolveExporter());
 		assertFalse(p.runsFileWriter());
 		assertTrue(p.registeredExportTargets().isEmpty());
