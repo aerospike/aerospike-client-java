@@ -54,6 +54,7 @@ import com.aerospike.client.discovery.SeedCandidateProvider;
 import com.aerospike.client.discovery.SeedMergePolicy;
 import com.aerospike.client.discovery.StaticSeedCandidateProvider;
 import com.aerospike.client.policy.ClientPolicy;
+import com.aerospike.client.util.ClientThreads;
 
 public class ThreadModeTest {
 	private static final Host DEAD_SEED = new Host("127.0.0.1", 1);
@@ -73,6 +74,7 @@ public class ThreadModeTest {
 
 	@Before
 	public void setUp() {
+		ClientThreads.awaitExit();
 		Log.setLevel(Log.Level.WARN);
 		Log.setCallback((level, message) -> {
 			if (level == Log.Level.WARN && message.startsWith(SEED_PREFIX)) {
@@ -98,6 +100,7 @@ public class ThreadModeTest {
 		}
 		Log.setCallback(null);
 		Log.setLevel(Log.Level.INFO);
+		ClientThreads.awaitExit();
 	}
 
 	@FunctionalInterface

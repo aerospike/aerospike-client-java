@@ -49,6 +49,7 @@ import com.aerospike.client.ResultCode;
 import com.aerospike.client.command.Buffer;
 import com.aerospike.client.discovery.Endpoint;
 import com.aerospike.client.policy.ClientPolicy;
+import com.aerospike.client.util.ClientThreads;
 import com.aerospike.client.util.Version;
 
 public class AlternateAddressMissingTest {
@@ -61,6 +62,7 @@ public class AlternateAddressMissingTest {
 	@Before
 	public void setUp() {
 		testThread = Thread.currentThread();
+		ClientThreads.awaitExit();
 		Log.setLevel(Log.Level.WARN);
 		Log.setCallback((level, message) -> {
 			if (level == Log.Level.WARN && message.contains("useServicesAlternate") &&
@@ -88,6 +90,7 @@ public class AlternateAddressMissingTest {
 		for (FakeNode server : servers) {
 			server.close();
 		}
+		ClientThreads.awaitExit();
 	}
 
 	@Test

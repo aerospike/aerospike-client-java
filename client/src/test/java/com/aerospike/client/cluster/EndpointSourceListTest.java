@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import org.junit.After;
 import org.junit.Test;
 
 import com.aerospike.client.AerospikeClient;
@@ -35,6 +36,7 @@ import com.aerospike.client.discovery.Endpoint.SourceList;
 import com.aerospike.client.discovery.PortMapAddressTranslator;
 import com.aerospike.client.discovery.TranslationMissMode;
 import com.aerospike.client.policy.ClientPolicy;
+import com.aerospike.client.util.ClientThreads;
 
 /**
  * U-13: {@link PeerParser} sets {@link Endpoint#sourceList} from useServicesAlternate, and a
@@ -66,6 +68,11 @@ public class EndpointSourceListTest {
 			PeerReply.parse(client.getCluster(), reply);
 		}
 		return seen;
+	}
+
+	@After
+	public void awaitClientThreads() {
+		ClientThreads.awaitExit();
 	}
 
 	@Test

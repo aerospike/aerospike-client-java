@@ -44,6 +44,7 @@ import com.aerospike.client.discovery.AwsEc2TagSeedCandidateProvider.AddressFiel
 import com.aerospike.client.discovery.SeedCandidateProvider;
 import com.aerospike.client.discovery.SeedMergePolicy;
 import com.aerospike.client.policy.ClientPolicy;
+import com.aerospike.client.util.ClientThreads;
 
 public class YamlAwsTagsDiscoveryConfigTest {
 	private static final String CONFIG_SYS_PROP = "AEROSPIKE_CLIENT_CONFIG_SYS_PROP";
@@ -53,6 +54,7 @@ public class YamlAwsTagsDiscoveryConfigTest {
 		System.clearProperty(CONFIG_SYS_PROP);
 		Log.setCallback(null);
 		Log.setLevel(Log.Level.INFO);
+		ClientThreads.awaitExit();
 	}
 
 	private static String path(String name) throws Exception {
@@ -254,6 +256,7 @@ public class YamlAwsTagsDiscoveryConfigTest {
 
 	private static List<String> captureWarnings() {
 		List<String> warnings = new CopyOnWriteArrayList<>();
+		ClientThreads.awaitExit();
 		Log.setLevel(Log.Level.WARN);
 		Log.setCallback((level, message) -> {
 			if (level == Log.Level.WARN) {

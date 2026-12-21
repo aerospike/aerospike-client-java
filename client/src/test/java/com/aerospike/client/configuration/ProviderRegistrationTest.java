@@ -49,6 +49,7 @@ import com.aerospike.client.discovery.SeedCandidateProvider;
 import com.aerospike.client.discovery.SeedMergePolicy;
 import com.aerospike.client.discovery.TranslationMissMode;
 import com.aerospike.client.policy.ClientPolicy;
+import com.aerospike.client.util.ClientThreads;
 
 public class ProviderRegistrationTest {
 	private static final String CONFIG_SYS_PROP = "AEROSPIKE_CLIENT_CONFIG_SYS_PROP";
@@ -99,6 +100,7 @@ public class ProviderRegistrationTest {
 		System.clearProperty(CONFIG_SYS_PROP);
 		Log.setCallback(null);
 		Log.setLevel(Log.Level.INFO);
+		ClientThreads.awaitExit();
 	}
 
 	private static String path(String name) throws Exception {
@@ -164,6 +166,7 @@ public class ProviderRegistrationTest {
 	@Test
 	public void restorePolicyDefaultsWithRegisteredNameUsesDefaults() throws Exception {
 		List<String> warnings = new CopyOnWriteArrayList<>();
+		ClientThreads.awaitExit();
 		Log.setLevel(Log.Level.WARN);
 		Log.setCallback((level, msg) -> {
 			if (level == Log.Level.WARN) {
@@ -323,6 +326,7 @@ public class ProviderRegistrationTest {
 
 	private static void assertInvalid(ClientPolicy code, String name, String message) throws Exception {
 		List<String> warnings = new CopyOnWriteArrayList<>();
+		ClientThreads.awaitExit();
 		Log.setLevel(Log.Level.WARN);
 		Log.setCallback((level, msg) -> {
 			if (level == Log.Level.WARN) {

@@ -42,6 +42,7 @@ import com.aerospike.client.discovery.AddressTranslator;
 import com.aerospike.client.discovery.DiscoveryExecutionMode;
 import com.aerospike.client.discovery.Endpoint;
 import com.aerospike.client.policy.ClientPolicy;
+import com.aerospike.client.util.ClientThreads;
 
 public class AddressTranslatorCloseTest {
 	private static final Host DEAD_SEED = new Host("127.0.0.1", 1);
@@ -74,6 +75,7 @@ public class AddressTranslatorCloseTest {
 
 	@Before
 	public void setUp() {
+		ClientThreads.awaitExit();
 		Log.setLevel(Log.Level.WARN);
 		Log.setCallback((level, message) -> {
 			if (level == Log.Level.WARN) {
@@ -86,6 +88,7 @@ public class AddressTranslatorCloseTest {
 	public void tearDown() {
 		Log.setCallback(null);
 		Log.setLevel(Log.Level.INFO);
+		ClientThreads.awaitExit();
 	}
 
 	private static ClientPolicy policy(AddressTranslator translator) {
