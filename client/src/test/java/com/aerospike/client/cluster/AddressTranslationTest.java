@@ -25,6 +25,7 @@ import static org.junit.Assert.assertTrue;
 
 import java.util.Optional;
 
+import org.junit.After;
 import org.junit.Test;
 
 import com.aerospike.client.AerospikeClient;
@@ -37,6 +38,7 @@ import com.aerospike.client.discovery.Endpoint;
 import com.aerospike.client.discovery.StaticMapAddressTranslator;
 import com.aerospike.client.discovery.TranslationMissMode;
 import com.aerospike.client.policy.ClientPolicy;
+import com.aerospike.client.util.ClientThreads;
 
 public class AddressTranslationTest {
 	private static final Endpoint MISSED = new Endpoint("BB9", "tls1", "10.0.0.9", 3000, SourceList.STANDARD);
@@ -48,6 +50,12 @@ public class AddressTranslationTest {
 			return Optional.empty();
 		}
 	}
+
+	@After
+	public void awaitClientThreads() {
+		ClientThreads.awaitExit();
+	}
+
 	@Test
 	public void customTranslatorCannotChangeTlsName() {
 		AddressTranslator translator = advertised -> Optional.of(new Host("192.168.1.1", "rewritten", 4000));

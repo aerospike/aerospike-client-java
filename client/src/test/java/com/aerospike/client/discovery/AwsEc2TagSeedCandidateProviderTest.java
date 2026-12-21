@@ -48,6 +48,7 @@ import com.aerospike.client.Log;
 import com.aerospike.client.discovery.AwsEc2TagSeedCandidateProvider.AddressField;
 import com.aerospike.client.discovery.StubAwsServer.Reply;
 import com.aerospike.client.discovery.StubAwsServer.Request;
+import com.aerospike.client.util.ClientThreads;
 
 public class AwsEc2TagSeedCandidateProviderTest {
 	static final String KEY = "AKIDEXAMPLE";
@@ -68,6 +69,7 @@ public class AwsEc2TagSeedCandidateProviderTest {
 			.set("AWS_ACCESS_KEY_ID", KEY)
 			.set("AWS_SECRET_ACCESS_KEY", SECRET)
 			.set("AWS_SESSION_TOKEN", TOKEN);
+		ClientThreads.awaitExit();
 		Log.setLevel(Log.Level.DEBUG);
 		Log.setCallback((level, message) -> messages.add(level + " " + message));
 	}

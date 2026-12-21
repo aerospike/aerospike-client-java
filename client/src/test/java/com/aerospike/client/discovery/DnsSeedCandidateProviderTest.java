@@ -41,6 +41,7 @@ import com.aerospike.client.AerospikeException;
 import com.aerospike.client.Host;
 import com.aerospike.client.Log;
 import com.aerospike.client.discovery.DnsSeedCandidateProvider.RecordType;
+import com.aerospike.client.util.ClientThreads;
 
 public class DnsSeedCandidateProviderTest {
 	private static final SeedCandidateContext CTX = new SeedCandidateContext(null, new Host[0], 0);
@@ -53,6 +54,7 @@ public class DnsSeedCandidateProviderTest {
 
 	@Before
 	public void setUp() throws Exception {
+		ClientThreads.awaitExit();
 		Log.setLevel(Log.Level.WARN);
 		Log.setCallback((level, message) -> {
 			if (level == Log.Level.WARN) {
