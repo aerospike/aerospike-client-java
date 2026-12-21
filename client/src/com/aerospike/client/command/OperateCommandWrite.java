@@ -45,6 +45,8 @@ public final class OperateCommandWrite extends SyncWriteCommand {
 		RecordParser rp = new RecordParser(conn, dataBuffer, socketTimeout, policy.totalTimeout, deadline);
 		rp.parseFields(policy.txn, key, true);
 
+		rpcBytesIn += rp.bytesIn;
+
 		if (node.areMetricsEnabled()) {
 			node.addBytesIn(namespace, rp.bytesIn);
 		}

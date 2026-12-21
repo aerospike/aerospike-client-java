@@ -23,6 +23,7 @@ import com.aerospike.client.cluster.Node;
 import com.aerospike.client.cluster.Partition;
 import com.aerospike.client.command.RecordParser;
 import com.aerospike.client.metrics.LatencyType;
+import com.aerospike.client.metrics.MetricsCall;
 import com.aerospike.client.policy.WritePolicy;
 
 public abstract class AsyncWriteBase extends AsyncCommand {
@@ -36,10 +37,22 @@ public abstract class AsyncWriteBase extends AsyncCommand {
 		this.key = key;
 		this.partition = Partition.write(cluster, writePolicy, key);
 		cluster.addCommandCount();
+
+		if (isUserCall()) {
+			beginMetricsCall(MetricsCall.begin(cluster, LatencyType.WRITE, MetricsCall.ApiMode.DEFERRED,
+				MetricsCall.Shape.POINT, writePolicy.filterExp));
+		}
 	}
 
 	@Override
 	boolean isWrite() {
+		return true;
+	}
+
+	/**
+	 * Return false for internal transaction monitor commands that are not user API calls.
+	 */
+	boolean isUserCall() {
 		return true;
 	}
 

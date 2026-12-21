@@ -49,6 +49,8 @@ import com.aerospike.test.sync.basic.TestHLLExp;
 import com.aerospike.test.sync.basic.TestListExp;
 import com.aerospike.test.sync.basic.TestListMap;
 import com.aerospike.test.sync.basic.TestMapExp;
+import com.aerospike.test.sync.basic.TestMetricsMultiNode;
+import com.aerospike.test.sync.basic.TestMetricsV3;
 import com.aerospike.test.sync.basic.TestOperate;
 import com.aerospike.test.sync.basic.TestOperateBit;
 import com.aerospike.test.sync.basic.TestOperateHll;
@@ -123,6 +125,8 @@ import com.aerospike.client.AerospikeClientIndexTypeTest;
 	TestListExp.class,
 	TestListMap.class,
 	TestMapExp.class,
+	TestMetricsV3.class,
+	TestMetricsMultiNode.class,
 	TestOperate.class,
 	TestOperateBit.class,
 	TestOperateHll.class,

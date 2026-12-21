@@ -33,6 +33,7 @@ import com.aerospike.client.cluster.Connection;
 import com.aerospike.client.cluster.ConnectionRecover;
 import com.aerospike.client.cluster.Node;
 import com.aerospike.client.metrics.LatencyType;
+import com.aerospike.client.metrics.MetricsCall;
 import com.aerospike.client.policy.Policy;
 import com.aerospike.client.util.Util;
 
@@ -45,6 +46,8 @@ public abstract class SyncCommand extends Command {
 	int commandSentCounter;
 	long deadline;
 	String namespace;
+	MetricsCall metricsCall;
+	protected long rpcBytesIn;
 
 	/**
 	 * Default constructor.
@@ -72,7 +75,46 @@ public abstract class SyncCommand extends Command {
 		if (totalTimeout > 0) {
 			deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(totalTimeout);
 		}
-		executeCommand();
+		if (metricsCall != null) {
+			// Sub-command of a user call that owns the metrics call.
+			executeCommand();
+			return;
+		}
+
+		// User API call. Draw the metrics sampler once for the whole call including retries.
+		MetricsCall call = beginMetricsCall();
+		metricsCall = call;
+
+		try {
+			executeCommand();
+		}
+		catch (RuntimeException | Error e) {
+			call.failure();
+			throw e;
+		}
+		call.success();
+	}
+
+	/**
+	 * Begin metrics for a user API call. Commands that are not user API calls return
+	 * {@link MetricsCall#NONE}.
+	 */
+	protected MetricsCall beginMetricsCall() {
+		return MetricsCall.NONE;
+	}
+
+	/**
+	 * Set metrics call owned by the parent user API call. For internal use only.
+	 */
+	public final void setMetricsCall(MetricsCall metricsCall) {
+		this.metricsCall = metricsCall;
+	}
+
+	/**
+	 * Return metrics call. For internal use only.
+	 */
+	public final MetricsCall getMetricsCall() {
+		return (metricsCall != null)? metricsCall : MetricsCall.NONE;
 	}
 
 	public final void executeCommand() {
@@ -80,8 +122,11 @@ public abstract class SyncCommand extends Command {
 		Node node;
 		AerospikeException exception = null;
 		long begin = 0;
-		boolean metricsEnabled = cluster.metricsEnabled;
+		boolean metricsEnabled = cluster.isOperationalMetricsEnabled();
 		LatencyType latencyType = metricsEnabled? getLatencyType() : LatencyType.NONE;
+		MetricsCall call = getMetricsCall();
+		LatencyType rpcType = getLatencyType();
+		long rpcStart;
 		boolean isClientTimeout;
 		boolean staleRetry = false;
 		int retryInterval = policy.sleepBetweenRetries;
@@ -102,6 +147,9 @@ public abstract class SyncCommand extends Command {
 					throw new AerospikeException("Cluster has been closed");
 				}
 			}
+
+			rpcStart = call.rpcStart();
+			rpcBytesIn = 0;
 
 			try {
 				node.validateErrorCount();
@@ -137,6 +185,7 @@ public abstract class SyncCommand extends Command {
 						long elapsed = System.nanoTime() - begin;
 						node.addLatency(namespace, latencyType, elapsed);
 					}
+					call.rpcSuccess(node, namespace, rpcType, rpcStart, rpcBytesIn, dataOffset);
 
 					// Command has completed successfully.  Exit method.
 					return;
@@ -158,6 +207,7 @@ public abstract class SyncCommand extends Command {
 						isClientTimeout = false;
 						node.incrErrorRate();
 						node.addTimeout(namespace);
+						call.rpcFailure(node, namespace, ResultCode.TIMEOUT, false);
 					}
 					else if (ae.getResultCode() == ResultCode.DEVICE_OVERLOAD) {
 						// Add to circuit breaker error count and retry.
@@ -165,15 +215,18 @@ public abstract class SyncCommand extends Command {
 						isClientTimeout = false;
 						node.incrErrorRate();
 						node.addError(namespace);
+						call.rpcFailure(node, namespace, ae.getResultCode(), false);
 					}
 					else if (ae.getResultCode() == ResultCode.KEY_BUSY) {
 						exception = ae;
 						isClientTimeout = false;
 						node.incrErrorRate();
 						node.addKeyBusy(namespace);
+						call.rpcFailure(node, namespace, ResultCode.KEY_BUSY, false);
 					}
 					else {
 						node.addError(namespace);
+						call.rpcFailure(node, namespace, ae.getResultCode(), false);
 						prepareException(node, ae, subExceptions);
 						throw ae;
 					}
@@ -188,6 +241,7 @@ public abstract class SyncCommand extends Command {
 					exception = new AerospikeException.Timeout(policy, true);
 					isClientTimeout = true;
 					node.addTimeout(namespace);
+					call.rpcFailure(node, namespace, ResultCode.TIMEOUT, true);
 				}
 				catch (SocketTimeoutException ste) {
 					// Full timeout has been reached.
@@ -196,6 +250,7 @@ public abstract class SyncCommand extends Command {
 					exception = new AerospikeException.Timeout(policy, true);
 					isClientTimeout = true;
 					node.addTimeout(namespace);
+					call.rpcFailure(node, namespace, ResultCode.TIMEOUT, true);
 				}
 				catch (IOException ioe) {
 					if (ioe instanceof SSLException && node.closeRejectedConnection(conn)) {
@@ -217,6 +272,7 @@ public abstract class SyncCommand extends Command {
 					exception = new AerospikeException.Connection(ioe);
 					isClientTimeout = false;
 					node.addError(namespace);
+					call.rpcFailure(node, namespace, exception.getResultCode(), false);
 				}
 				catch (Throwable t) {
 					// All remaining exceptions are considered fatal.  Do not retry.
@@ -224,6 +280,7 @@ public abstract class SyncCommand extends Command {
 					// Log.info("Throw Throwable: " + tranId + ',' + node + ',' + sequence + ',' + iteration);
 					node.closeConnection(conn);
 					node.addError(namespace);
+					call.rpcFailure(node, namespace, ResultCode.CLIENT_ERROR, false);
 					AerospikeException ae = new AerospikeException(t);
 					prepareException(node, ae, subExceptions);
 					throw ae;
@@ -234,6 +291,7 @@ public abstract class SyncCommand extends Command {
 				exception = new AerospikeException.Timeout(policy, true);
 				isClientTimeout = true;
 				node.addTimeout(namespace);
+				call.rpcFailure(node, namespace, ResultCode.TIMEOUT, true);
 			}
 			catch (AerospikeException.Connection ce) {
 				// Socket connection error has occurred. Retry.
@@ -241,6 +299,7 @@ public abstract class SyncCommand extends Command {
 				exception = ce;
 				isClientTimeout = false;
 				node.addError(namespace);
+				call.rpcFailure(node, namespace, ce.getResultCode(), false);
 			}
 			catch (AerospikeException.Backoff be) {
 				// Node is in backoff state. Retry, hopefully on another node.
@@ -248,15 +307,18 @@ public abstract class SyncCommand extends Command {
 				exception = be;
 				isClientTimeout = false;
 				node.addError(namespace);
+				call.rpcFailure(node, namespace, be.getResultCode(), false);
 			}
 			catch (AerospikeException ae) {
 				// Log.info("Throw AerospikeException: " + tranId + ',' + node + ',' + sequence + ',' + iteration + ',' + ae.getResultCode());
 				node.addError(namespace);
+				call.rpcFailure(node, namespace, ae.getResultCode(), false);
 				prepareException(node, ae, subExceptions);
 				throw ae;
 			}
 			catch (Throwable t) {
 				node.addError(namespace);
+				call.rpcFailure(node, namespace, ResultCode.CLIENT_ERROR, false);
 				AerospikeException ae = new AerospikeException(t);
 				prepareException(node, ae, subExceptions);
 				throw ae;
@@ -312,6 +374,7 @@ public abstract class SyncCommand extends Command {
 			}
 
 			cluster.addRetry();
+			call.addRetry();
 		}
 
 		// Retries have been exhausted.  Throw last exception.

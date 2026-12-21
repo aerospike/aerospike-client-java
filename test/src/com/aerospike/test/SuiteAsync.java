@@ -45,7 +45,8 @@ import org.junit.runners.Suite;
 	TestAsyncTxn.class,
 	TestAsyncUDF.class,
 	TestAsyncErrorDetailVerbosity.class,
-	TestAsyncTlsConnectTimeout.class
+	TestAsyncTlsConnectTimeout.class,
+	TestAsyncMetricsV3.class
 })
 public class SuiteAsync {
 	public static IAerospikeClient client = null;

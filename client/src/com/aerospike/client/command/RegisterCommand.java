@@ -21,6 +21,7 @@ import com.aerospike.client.Info;
 import com.aerospike.client.Info.NameValueParser;
 import com.aerospike.client.Language;
 import com.aerospike.client.cluster.Cluster;
+import com.aerospike.client.metrics.MetricsCall;
 import com.aerospike.client.cluster.Connection;
 import com.aerospike.client.cluster.Node;
 import com.aerospike.client.policy.Policy;
@@ -30,6 +31,7 @@ import com.aerospike.client.util.Crypto;
 public final class RegisterCommand {
 
 	public static RegisterTask register(Cluster cluster, Policy policy, byte[] bytes, String serverPath, Language language) {
+		MetricsCall.usage(cluster, MetricsCall.ApiMode.BACKGROUND);
 		String content = Crypto.encodeBase64(bytes);
 
 		StringBuilder sb = new StringBuilder(serverPath.length() + content.length() + 100);

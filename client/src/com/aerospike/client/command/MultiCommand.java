@@ -146,6 +146,8 @@ public abstract class MultiCommand extends SyncCommand {
 			try {
 				conn.readFully(buf, size, Command.STATE_READ_DETAIL, socketTimeout, policy.totalTimeout, deadline);
 				bytesIn += size;
+				rpcBytesIn += bytesIn;
+
 				if (node.areMetricsEnabled()) {
 					node.addBytesIn(namespace, bytesIn);
 				}

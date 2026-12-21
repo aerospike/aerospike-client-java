@@ -76,10 +76,10 @@ public final class BatchNodeList {
 				BatchNode batchNode = findBatchNode(batchNodes, node);
 
 				if (batchNode == null) {
-					batchNodes.add(new BatchNode(node, keysPerNode, i));
+					batchNodes.add(new BatchNode(node, keysPerNode, i, key.namespace));
 				}
 				else {
-					batchNode.addKey(i);
+					batchNode.addKey(i, key.namespace);
 				}
 			}
 			catch (AerospikeException ae) {
@@ -159,10 +159,10 @@ public final class BatchNodeList {
 				BatchNode batchNode = findBatchNode(batchNodes, node);
 
 				if (batchNode == null) {
-					batchNodes.add(new BatchNode(node, keysPerNode, offset));
+					batchNodes.add(new BatchNode(node, keysPerNode, offset, key.namespace));
 				}
 				else {
-					batchNode.addKey(offset);
+					batchNode.addKey(offset, key.namespace);
 				}
 			}
 			catch (AerospikeException ae) {
@@ -231,10 +231,10 @@ public final class BatchNodeList {
 				BatchNode batchNode = findBatchNode(batchNodes, node);
 
 				if (batchNode == null) {
-					batchNodes.add(new BatchNode(node, keysPerNode, offset));
+					batchNodes.add(new BatchNode(node, keysPerNode, offset, key.namespace));
 				}
 				else {
-					batchNode.addKey(offset);
+					batchNode.addKey(offset, key.namespace);
 				}
 			}
 			catch (AerospikeException ae) {
@@ -299,10 +299,10 @@ public final class BatchNodeList {
 				BatchNode batchNode = findBatchNode(batchNodes, node);
 
 				if (batchNode == null) {
-					batchNodes.add(new BatchNode(node, keysPerNode, offset));
+					batchNodes.add(new BatchNode(node, keysPerNode, offset, key.namespace));
 				}
 				else {
-					batchNode.addKey(offset);
+					batchNode.addKey(offset, key.namespace);
 				}
 			}
 			catch (AerospikeException ae) {
@@ -359,10 +359,10 @@ public final class BatchNodeList {
 				BatchNode batchNode = findBatchNode(batchNodes, node);
 
 				if (batchNode == null) {
-					batchNodes.add(new BatchNode(node, keysPerNode, i));
+					batchNodes.add(new BatchNode(node, keysPerNode, i, b.key.namespace));
 				}
 				else {
-					batchNode.addKey(i);
+					batchNode.addKey(i, b.key.namespace);
 				}
 			}
 			catch (AerospikeException ae) {
@@ -434,10 +434,10 @@ public final class BatchNodeList {
 				BatchNode batchNode = findBatchNode(batchNodes, node);
 
 				if (batchNode == null) {
-					batchNodes.add(new BatchNode(node, keysPerNode, offset));
+					batchNodes.add(new BatchNode(node, keysPerNode, offset, b.key.namespace));
 				}
 				else {
-					batchNode.addKey(offset);
+					batchNode.addKey(offset, b.key.namespace);
 				}
 			}
 			catch (AerospikeException ae) {
